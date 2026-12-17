@@ -1,0 +1,172 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Paleta SISLA: navy #1C2939 (principal), #4E88D1 (acentos), #99B3E3 (secundario), #D0D8E0 (bordes/neutros). */
+  :root {
+    --background: 210 16% 96%;
+    --foreground: 213 34% 17%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 213 34% 17%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 213 34% 17%;
+
+    --primary: 213 34% 17%;
+    --primary-foreground: 210 16% 96%;
+
+    --secondary: 219 57% 75%;
+    --secondary-foreground: 213 34% 17%;
+
+    --muted: 210 20% 85%;
+    --muted-foreground: 210 20% 45%;
+
+    --accent: 213 59% 56%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 20% 85%;
+    --input: 210 20% 85%;
+    --ring: 213 59% 56%;
+
+    --radius: 0.625rem;
+
+    /* Status colors */
+    --status-success: 152 69% 40%;
+    --status-success-foreground: 0 0% 100%;
+    --status-success-muted: 152 50% 94%;
+
+    --status-warning: 38 92% 50%;
+    --status-warning-foreground: 0 0% 100%;
+    --status-warning-muted: 38 80% 94%;
+
+    --status-danger: 0 72% 51%;
+    --status-danger-foreground: 0 0% 100%;
+    --status-danger-muted: 0 60% 95%;
+
+    --status-info: 213 59% 56%;
+    --status-info-foreground: 0 0% 100%;
+    --status-info-muted: 219 55% 93%;
+
+    --status-neutral: 210 20% 45%;
+    --status-neutral-foreground: 0 0% 100%;
+    --status-neutral-muted: 210 16% 94%;
+
+    /* Cotizador-compatible aliases */
+    --success: 152 69% 40%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
+    --header-background: 213 34% 17%;
+    --header-foreground: 210 16% 96%;
+
+    /* Sidebar */
+    --sidebar-background: 213 34% 17%;
+    --sidebar-foreground: 210 20% 85%;
+    --sidebar-primary: 213 59% 56%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 213 30% 24%;
+    --sidebar-accent-foreground: 210 20% 85%;
+    --sidebar-border: 210 30% 25%;
+    --sidebar-ring: 213 59% 56%;
+  }
+
+  .dark {
+    --background: 210 40% 8%;
+    --foreground: 210 16% 92%;
+
+    --card: 210 35% 12%;
+    --card-foreground: 210 16% 92%;
+
+    --popover: 210 35% 12%;
+    --popover-foreground: 210 16% 92%;
+
+    --primary: 213 57% 56%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 30% 20%;
+    --secondary-foreground: 210 16% 92%;
+
+    --muted: 210 25% 16%;
+    --muted-foreground: 210 16% 55%;
+
+    --accent: 210 30% 20%;
+    --accent-foreground: 210 16% 92%;
+
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 25% 20%;
+    --input: 210 25% 20%;
+    --ring: 213 57% 56%;
+
+    --sidebar-background: 210 40% 6%;
+    --sidebar-foreground: 210 16% 75%;
+    --sidebar-primary: 213 57% 56%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 210 35% 12%;
+    --sidebar-accent-foreground: 210 16% 75%;
+    --sidebar-border: 210 30% 14%;
+    --sidebar-ring: 213 57% 56%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'DM Sans', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight;
+  }
+}
+
+@layer utilities {
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .font-display {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .card-shadow {
+    box-shadow: 0 4px 20px -4px hsl(var(--foreground) / 0.08);
+  }
+
+  .card-shadow-lg {
+    box-shadow: 0 8px 40px -8px hsl(var(--foreground) / 0.12);
+  }
+}
+
+/* Print styles for client proposals */
+@media print {
+  body * { visibility: hidden; }
+  .proposal-content,
+  .proposal-content * { visibility: visible; }
+  .proposal-content {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print\\:hidden { display: none !important; }
+}
