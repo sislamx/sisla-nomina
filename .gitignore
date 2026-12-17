@@ -28,3 +28,7 @@ dist-ssr
 
 # Respaldos de migraciones (datos reales, nunca al repo)
 backups/
+
+# Estado local del Supabase CLI (proyecto enlazado); nunca al repo
+supabase/.temp/
+supabase/.branches/
