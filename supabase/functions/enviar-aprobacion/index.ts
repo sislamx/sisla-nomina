@@ -23,6 +23,7 @@ servir(async (req) => {
   const { userId, usuario } = await exigirOperador(req, calculo.empresa_id);
 
   if (calculo.estado === "aprobado") throw new ErrorUsuario(409, "El cálculo ya está aprobado.");
+  if (calculo.estado === "reemplazado") throw new ErrorUsuario(409, "Esta versión fue reemplazada por una más nueva.");
   if (calculo.estado !== "pendiente_aprobacion") {
     // Con la sesión del operador: la RLS y los triggers deciden.
     const { error } = await usuario.from("nom_calculos").update({ estado: "pendiente_aprobacion" }).eq("id", calculo.id);

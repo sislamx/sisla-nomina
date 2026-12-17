@@ -101,10 +101,11 @@ CREATE POLICY "nom_solicitudes insert" ON public.nom_solicitudes FOR INSERT TO a
 CREATE POLICY "nom_solicitudes update" ON public.nom_solicitudes FOR UPDATE TO authenticated
   USING (private.nom_puede_solicitar(empresa_id)) WITH CHECK (private.nom_puede_solicitar(empresa_id));
 
--- ── Cálculos: SISLA los sube; el cliente los ve (sin borradores) y responde por función ─
+-- ── Cálculos: SISLA los sube; el cliente ve sólo lo que ya se le mandó a aprobación (la versión vigente y,
+-- como historial, las reemplazadas; nunca un borrador) y responde por función ─
 CREATE POLICY "nom_calculos select" ON public.nom_calculos FOR SELECT TO authenticated
   USING (private.nom_puede_operar(empresa_id)
-         OR (estado <> 'borrador' AND private.nom_puede_ver_empresa(empresa_id)));
+         OR (enviado_at IS NOT NULL AND estado <> 'borrador' AND private.nom_puede_ver_empresa(empresa_id)));
 CREATE POLICY "nom_calculos insert" ON public.nom_calculos FOR INSERT TO authenticated
   WITH CHECK (private.nom_puede_operar(empresa_id));
 CREATE POLICY "nom_calculos update" ON public.nom_calculos FOR UPDATE TO authenticated

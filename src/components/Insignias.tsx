@@ -40,6 +40,7 @@ const TONO_CALCULO: Record<EstadoCalculo, keyof typeof TONO> = {
   pendiente_aprobacion: "warning",
   cambios_solicitados: "danger",
   aprobado: "success",
+  reemplazado: "neutral",
 };
 
 export const EstadoCalculoBadge = ({ estado }: { estado: EstadoCalculo }) => (

@@ -14,7 +14,7 @@ export type EstadoSolicitud =
   | "cerrada"
   | "cancelada";
 export type MotivoBaja = "renuncia" | "despido_injustificado" | "terminacion_contrato" | "abandono" | "rescision_justificada";
-export type EstadoCalculo = "borrador" | "pendiente_aprobacion" | "cambios_solicitados" | "aprobado";
+export type EstadoCalculo = "borrador" | "pendiente_aprobacion" | "cambios_solicitados" | "aprobado" | "reemplazado";
 
 export interface Perfil {
   user_id: string;
@@ -134,6 +134,8 @@ export interface Calculo {
   aprobado_por: string | null;
   aprobado_at: string | null;
   comentario_cliente: string | null;
+  /** Primera vez que se mandó a aprobación (antes, el cliente no lo ve). */
+  enviado_at: string | null;
 }
 
 export interface FechaCalendario {
@@ -220,6 +222,7 @@ export const ESTADO_CALCULO_ETIQUETA: Record<EstadoCalculo, string> = {
   pendiente_aprobacion: "Pendiente de Aprobación",
   cambios_solicitados: "Cambios Solicitados",
   aprobado: "Aprobado",
+  reemplazado: "Reemplazado",
 };
 
 /** Motivos de baja con los textos de ayuda de la sección 8 (se muestran en el ícono ⓘ). */

@@ -44,6 +44,9 @@ async function nuevoCalculo(estado = "pendiente_aprobacion", desde = "2026-12-01
   return c;
 }
 
+const estadoCalculo = async (id: string) =>
+  (await sistema<{ estado: string }>(`SELECT estado FROM nom_calculos WHERE id = $1`, [id]))[0].estado;
+
 beforeAll(async () => {
   db = await crearBaseLocal();
   const usuarios: [string, string, string][] = [
@@ -265,6 +268,42 @@ describe("solicitudes", () => {
     expect(bit.map((b) => b.accion)).toContain("pago_confirmado");
   });
 
+  it("alta cerrada: la persona entra al padrón activa, origen portal, sin duplicarse", async () => {
+    const datos = altaCompleta(empresaA, { nombre_completo: "PERSONA ALTA CERRADA", nss: "98765432109", rfc: "pafc900101ab1", curp: "PAFC900101HNLRRS09" });
+    const s = await solicitud(CLIENTE_A, "alta", datos, "recibida");
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET estado = 'en_calculo' WHERE id = $1`, [s.id]);
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET estado = 'presentada_imss' WHERE id = $1`, [s.id]);
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET acuse_imss_path = $2, estado = 'cerrada' WHERE id = $1`, [s.id, `${empresaA}/imss/acuse-alta.pdf`]);
+    const e = await como<Record<string, unknown>>(db, CLIENTE_A,
+      `SELECT nombre, nss, rfc, curp, puesto, fecha_ingreso::text, sueldo::float AS sueldo, periodicidad, estatus, origen
+         FROM nom_empleados WHERE solicitud_alta_id = $1`, [s.id]);
+    expect(e).toEqual([{ nombre: "PERSONA ALTA CERRADA", nss: "98765432109", rfc: "PAFC900101AB1", curp: "PAFC900101HNLRRS09",
+      puesto: "Auxiliar", fecha_ingreso: "2099-01-05", sueldo: 7000, periodicidad: "quincenal", estatus: "activo", origen: "portal" }]);
+    // Una segunda alta de la misma persona (mismo NSS) no la duplica.
+    const s2 = await solicitud(CLIENTE_A, "alta", { ...datos, rfc: undefined, curp: undefined }, "recibida");
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET estado = 'en_calculo' WHERE id = $1`, [s2.id]);
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET estado = 'presentada_imss' WHERE id = $1`, [s2.id]);
+    await como(db, NOMINISTA, `UPDATE nom_solicitudes SET acuse_imss_path = $2, estado = 'cerrada' WHERE id = $1`, [s2.id, `${empresaA}/imss/acuse-alta2.pdf`]);
+    const [{ n }] = await sistema<{ n: number }>(`SELECT count(*)::int AS n FROM nom_empleados WHERE nss = '98765432109'`);
+    expect(n).toBe(1);
+  });
+
+  it("bitácora del padrón: alta y cambios con valor anterior y nuevo, quién y cuándo", async () => {
+    const [e] = await como<{ id: string }>(db, NOMINISTA,
+      `INSERT INTO nom_empleados (empresa_id, nomina_id, nombre, fecha_ingreso, sueldo, periodicidad)
+       VALUES ($1, $2, 'EMPLEADO BITÁCORA', '2025-01-01', 6000, 'quincenal') RETURNING id`, [empresaA, nominaA]);
+    await como(db, NOMINISTA, `UPDATE nom_empleados SET sueldo = 6500, sdi = 450, puesto = 'Jefe' WHERE id = $1`, [e.id]);
+    await como(db, NOMINISTA, `UPDATE nom_empleados SET puesto = 'Gerente' WHERE id = $1`, [e.id]); // no se registra
+    const b = await como<{ accion: string; usuario_id: string; detalle: Record<string, unknown>; created_at: string }>(db, NOMINISTA,
+      `SELECT accion, usuario_id, detalle, created_at FROM nom_bitacora WHERE registro_id = $1 ORDER BY created_at, accion`, [e.id]);
+    expect(b.map((x) => x.accion)).toEqual(["alta_padron", "cambio_padron"]);
+    expect(b.every((x) => x.usuario_id === NOMINISTA && x.created_at)).toBe(true);
+    expect(b[0].detalle).toMatchObject({ sueldo: 6000, estatus: "activo", fecha_ingreso: "2025-01-01" });
+    expect(b[1].detalle).toEqual({ sueldo: { anterior: 6000, nuevo: 6500 }, sdi: { anterior: null, nuevo: 450 } });
+    // El cliente no lee la bitácora.
+    expect(await como(db, CLIENTE_A, `SELECT 1 FROM nom_bitacora WHERE registro_id = $1`, [e.id])).toHaveLength(0);
+  });
+
   it("baja de alguien de la lista: al cerrarse queda en el histórico con su motivo", async () => {
     const datos = bajaCompleta({ no_en_lista: false, motivo: "despido_injustificado", observaciones: "Reestructura", ultimo_dia: "2099-02-01" });
     const s = await solicitud(CLIENTE_A, "baja", datos, "recibida", empleadoA);
@@ -357,6 +396,39 @@ describe("cálculos y aprobación", () => {
     const [f] = await como<{ aprobado_por: string | null }>(db, NOMINISTA,
       `UPDATE nom_calculos SET aprobado_por = $2, aprobado_at = now() WHERE id = $1 RETURNING aprobado_por`, [b.id, CLIENTE_A]);
     expect(f.aprobado_por).toBeNull();
+  });
+});
+
+describe("versiones reemplazadas", () => {
+  it("al mandar una versión nueva, las anteriores no aprobadas pasan a reemplazado y ya no se aprueban", async () => {
+    const [desde, hasta] = ["2026-09-01", "2026-09-15"];
+    const v1 = await nuevoCalculo("pendiente_aprobacion", desde, hasta);
+    await como(db, CLIENTE_A, `SELECT nom_responder_calculo($1, false, 'Falta un bono')`, [v1.id]);
+    const v2 = await nuevoCalculo("borrador", desde, hasta); // borrador: aún no reemplaza nada
+    expect(await estadoCalculo(v1.id)).toBe("cambios_solicitados");
+    const v3 = await nuevoCalculo("borrador", desde, hasta);
+    await como(db, NOMINISTA, `UPDATE nom_calculos SET estado = 'pendiente_aprobacion' WHERE id = $1`, [v3.id]);
+    expect([await estadoCalculo(v1.id), await estadoCalculo(v2.id), await estadoCalculo(v3.id)]).toEqual(["reemplazado", "reemplazado", "pendiente_aprobacion"]);
+    expect(await falla(como(db, CLIENTE_A, `SELECT nom_responder_calculo($1, true)`, [v1.id]))).toMatch(/reemplazada/);
+    expect(await falla(como(db, NOMINISTA, `UPDATE nom_calculos SET estado = 'pendiente_aprobacion' WHERE id = $1`, [v2.id]))).toMatch(/reemplazada/);
+    // El cliente ve la vigente y, como historial, las reemplazadas que sí se le mandaron (v1); nunca el borrador v2.
+    const vistas = await como<{ version: number; estado: string }>(db, CLIENTE_A,
+      `SELECT version, estado FROM nom_calculos WHERE nomina_id = $1 AND periodo_desde = $2 ORDER BY version`, [nominaA, desde]);
+    expect(vistas).toEqual([{ version: 1, estado: "reemplazado" }, { version: 3, estado: "pendiente_aprobacion" }]);
+  });
+
+  it("nadie marca reemplazado a mano, una aprobada no se reemplaza y una versión vieja no se reenvía", async () => {
+    const [desde, hasta] = ["2026-08-01", "2026-08-15"];
+    const v1 = await nuevoCalculo("pendiente_aprobacion", desde, hasta);
+    expect(await falla(como(db, NOMINISTA, `UPDATE nom_calculos SET estado = 'reemplazado' WHERE id = $1`, [v1.id]))).toMatch(/Sólo el servidor/);
+    expect(await falla(sistema(`UPDATE nom_calculos SET estado = 'reemplazado' WHERE id = $1`, [v1.id]))).toMatch(/Sólo el servidor/);
+    await como(db, CLIENTE_A, `SELECT nom_responder_calculo($1, true)`, [v1.id]);
+    const v2 = await nuevoCalculo("pendiente_aprobacion", desde, hasta);
+    expect(await estadoCalculo(v1.id)).toBe("aprobado");
+    const v3 = await nuevoCalculo("borrador", desde, hasta);
+    await como(db, NOMINISTA, `UPDATE nom_calculos SET estado = 'borrador' WHERE id = $1`, [v2.id]);
+    expect(await falla(como(db, NOMINISTA, `UPDATE nom_calculos SET estado = 'pendiente_aprobacion' WHERE id = $1`, [v2.id]))).toMatch(/más nueva/);
+    expect(v3.version).toBe(3);
   });
 });
 

@@ -138,3 +138,17 @@ describe("resumen, padrón y empresas", () => {
     expect(inicialesEmpresa("Comercializadora del Norte, S.A. de C.V.")).toBe("CN");
   });
 });
+
+import { porPeriodo } from "@/lib/calculos";
+import type { Calculo } from "@/lib/nomina";
+
+describe("versiones de cálculo", () => {
+  it("por periodo: la vigente es la más nueva no reemplazada; las reemplazadas quedan de historial", () => {
+    const c = (id: string, version: number, estado: Calculo["estado"], desde = "2099-01-01") =>
+      ({ id, version, estado, nomina_id: "n", periodo_desde: desde, periodo_hasta: "2099-01-15", totales: {} }) as Calculo;
+    const [p1, p2] = porPeriodo([c("a", 1, "reemplazado"), c("b", 2, "pendiente_aprobacion"), c("x", 1, "aprobado", "2098-12-01")]);
+    expect(p1.vigente?.id).toBe("b");
+    expect(p1.reemplazadas.map((r) => r.id)).toEqual(["a"]);
+    expect(p2.vigente?.id).toBe("x");
+  });
+});

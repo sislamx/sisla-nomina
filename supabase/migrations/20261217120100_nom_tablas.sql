@@ -147,6 +147,7 @@ CREATE TABLE public.nom_empleados (
   acuse_baja_path text,
   carta_baja_path text,
   solicitud_baja_id uuid,
+  solicitud_alta_id uuid, -- alta tramitada en el portal (al cerrarse la crea el servidor)
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (empresa_id, numero_empleado),
@@ -250,6 +251,7 @@ CREATE TABLE public.nom_calculos (
   aprobado_por uuid REFERENCES public.nom_perfiles (user_id),
   aprobado_at timestamptz,
   comentario_cliente text,
+  enviado_at timestamptz, -- primera vez que se mandó a aprobación (lo pone el servidor); antes, el cliente no la ve
   creado_por uuid REFERENCES public.nom_perfiles (user_id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),

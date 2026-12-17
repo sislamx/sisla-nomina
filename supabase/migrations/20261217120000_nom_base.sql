@@ -39,7 +39,8 @@ CREATE TYPE public.nom_estado_solicitud AS ENUM (
 -- Sección 8.
 CREATE TYPE public.nom_motivo_baja AS ENUM (
   'renuncia', 'despido_injustificado', 'terminacion_contrato', 'abandono', 'rescision_justificada');
-CREATE TYPE public.nom_estado_calculo AS ENUM ('borrador', 'pendiente_aprobacion', 'cambios_solicitados', 'aprobado');
+-- 'reemplazado': una versión más nueva del mismo periodo y nómina se mandó a aprobación (lo marca el servidor).
+CREATE TYPE public.nom_estado_calculo AS ENUM ('borrador', 'pendiente_aprobacion', 'cambios_solicitados', 'aprobado', 'reemplazado');
 CREATE TYPE public.nom_accion_acceso AS ENUM ('consulta', 'exportacion');
 CREATE TYPE public.nom_tipo_documento AS ENUM ('tarjeta_patronal', 'constancia', 'acuse', 'otro');
 CREATE TYPE public.nom_tipo_mov_vacaciones AS ENUM ('tomados', 'correccion', 'corresponden');

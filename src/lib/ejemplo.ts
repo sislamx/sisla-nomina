@@ -62,6 +62,8 @@ export const PARAMETROS_EJEMPLO: Parametro[] = [
   { clave: "jornada_maxima_semanal", vigente_desde: "2029-01-01", valor: 42 },
   { clave: "jornada_maxima_semanal", vigente_desde: "2030-01-01", valor: 40 },
   { clave: "salario_minimo", vigente_desde: "2026-01-01", valor: { general: 315.04, frontera_norte: 440.87 } },
+  // Anunciados por la CONASAMI el 7-dic-2026; confirmar contra el DOF.
+  { clave: "salario_minimo", vigente_desde: "2027-01-01", valor: { general: 348.12, frontera_norte: 462.91 } },
 ];
 
 export const DIAS_INHABILES_EJEMPLO: { fecha: string; descripcion: string }[] = [
@@ -269,9 +271,9 @@ export function datosEjemplo(empresa: string): DatosEmpresa {
     ],
     solicitudes,
     calculos: [
-      { id: id(empresa, 500), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-12-01", periodo_hasta: "2026-12-15", version: 2, estado: "pendiente_aprobacion", totales: { empleados: 5, percepciones: 46100, deducciones: 5410.35, neto: 40689.65, isr: 3120.5, imss_obrero: 1289.85 }, aprobado_por: null, aprobado_at: null, comentario_cliente: null },
-      { id: id(empresa, 499), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-12-01", periodo_hasta: "2026-12-15", version: 1, estado: "cambios_solicitados", totales: { empleados: 5, percepciones: 45200, deducciones: 5300.1, neto: 39899.9 }, aprobado_por: null, aprobado_at: null, comentario_cliente: "Falta el bono de la cocina." },
-      { id: id(empresa, 498), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-11-16", periodo_hasta: "2026-11-30", version: 1, estado: "aprobado", totales: { empleados: 6, percepciones: 48300, deducciones: 5702.4, neto: 42597.6 }, aprobado_por: "Cliente Ficticio", aprobado_at: "2026-11-27T17:00:00Z", comentario_cliente: null },
+      { id: id(empresa, 500), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-12-01", periodo_hasta: "2026-12-15", version: 2, estado: "pendiente_aprobacion", totales: { empleados: 5, percepciones: 46100, deducciones: 5410.35, neto: 40689.65, isr: 3120.5, imss_obrero: 1289.85 }, aprobado_por: null, aprobado_at: null, comentario_cliente: null, enviado_at: "2026-12-15T18:00:00Z" },
+      { id: id(empresa, 499), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-12-01", periodo_hasta: "2026-12-15", version: 1, estado: "reemplazado", totales: { empleados: 5, percepciones: 45200, deducciones: 5300.1, neto: 39899.9 }, aprobado_por: null, aprobado_at: null, comentario_cliente: "Falta el bono de la cocina.", enviado_at: "2026-12-12T18:00:00Z" },
+      { id: id(empresa, 498), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-11-16", periodo_hasta: "2026-11-30", version: 1, estado: "aprobado", totales: { empleados: 6, percepciones: 48300, deducciones: 5702.4, neto: 42597.6 }, aprobado_por: "Cliente Ficticio", aprobado_at: "2026-11-27T17:00:00Z", comentario_cliente: null, enviado_at: "2026-11-26T18:00:00Z" },
     ],
     calendario: [
       { id: id(empresa, 600), empresa_id: empresa, nomina_id: nom, periodo_desde: "2026-12-16", periodo_hasta: "2026-12-31", fecha_limite_incidencias: "2026-12-22", fecha_entrega_calculo: "2026-12-24", fecha_dispersion: "2026-12-30", fecha_timbrado: "2026-12-31" },

@@ -529,6 +529,10 @@ CREATE TRIGGER nom_solicitudes_reglas
 
 -- Al cerrarse una baja, la persona pasa al histórico del padrón. Si no estaba en la lista, se agrega
 -- (sección 3.3), con su número de empleado de Nominpaq si lo dieron.
+-- Al cerrarse un alta, la persona entra al padrón como activa, origen 'portal', con los datos de la solicitud
+-- (RFC y CURP si vienen y son válidos). Si en la empresa ya hay alguien activo con el mismo NSS, RFC o CURP
+-- (p. ej. ya llegó por Nominpaq), no se duplica. La futura carga de Nominpaq la empata por número de
+-- empleado, RFC o CURP.
 CREATE FUNCTION private.nom_solicitudes_cierre()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
@@ -536,8 +540,31 @@ SET search_path = ''
 AS $$
 DECLARE
   d jsonb := NEW.datos;
+  v_nss text;
+  v_rfc text;
+  v_curp text;
 BEGIN
-  IF NEW.tipo <> 'baja' OR NEW.estado <> 'cerrada' OR OLD.estado = 'cerrada' THEN
+  IF NEW.estado <> 'cerrada' OR OLD.estado = 'cerrada' THEN
+    RETURN NULL;
+  END IF;
+  IF NEW.tipo = 'alta' THEN
+    v_nss := CASE WHEN d->>'nss' ~ '^[0-9]{11}$' THEN d->>'nss' END;
+    v_rfc := CASE WHEN upper(btrim(d->>'rfc')) ~ '^[A-ZÑ&]{4}[0-9]{6}[A-Z0-9]{3}$' THEN upper(btrim(d->>'rfc')) END;
+    v_curp := CASE WHEN upper(btrim(d->>'curp')) ~ '^[A-Z]{4}[0-9]{6}[HMX][A-Z]{5}[A-Z0-9][0-9]$' THEN upper(btrim(d->>'curp')) END;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.nom_empleados e
+       WHERE e.empresa_id = NEW.empresa_id AND e.estatus = 'activo'
+         AND (e.nss = v_nss OR e.rfc = v_rfc OR e.curp = v_curp OR e.solicitud_alta_id = NEW.id)
+    ) THEN
+      INSERT INTO public.nom_empleados (empresa_id, nomina_id, nombre, nss, rfc, curp, puesto, fecha_ingreso, sueldo,
+                                        periodicidad, estatus, origen, solicitud_alta_id)
+      VALUES (NEW.empresa_id, NEW.nomina_id, btrim(d->>'nombre_completo'), v_nss, v_rfc, v_curp,
+              nullif(btrim(d->>'puesto'), ''), (d->>'primer_dia')::date, (d->>'sueldo')::numeric,
+              (d->>'periodicidad')::public.nom_periodicidad, 'activo', 'portal', NEW.id);
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF NEW.tipo <> 'baja' THEN
     RETURN NULL;
   END IF;
   IF NEW.empleado_id IS NOT NULL THEN
@@ -655,6 +682,7 @@ BEGIN
     NEW.aprobado_por := NULL;
     NEW.aprobado_at := NULL;
     NEW.comentario_cliente := NULL;
+    NEW.enviado_at := CASE WHEN NEW.estado = 'pendiente_aprobacion' THEN now() END;
     NEW.creado_por := coalesce(v_uid, NEW.creado_por);
     NEW.created_at := now();
     RETURN NEW;
@@ -662,6 +690,23 @@ BEGIN
 
   IF OLD.estado = 'aprobado' THEN
     RAISE EXCEPTION 'Un cálculo aprobado no se modifica; sube una nueva versión' USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.estado = 'reemplazado' THEN
+    RAISE EXCEPTION 'Esta versión fue reemplazada por una más nueva; ya no se modifica ni se aprueba'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- 'reemplazado' sólo lo pone el servidor (private.nom_calculos_reemplazo).
+  IF NEW.estado = 'reemplazado' AND coalesce(current_setting('nom.calculos', true), '') <> 'reemplazo' THEN
+    RAISE EXCEPTION 'Sólo el servidor marca una versión como reemplazada' USING ERRCODE = 'check_violation';
+  END IF;
+  NEW.enviado_at := OLD.enviado_at;
+  IF NEW.estado = 'pendiente_aprobacion' AND OLD.estado IS DISTINCT FROM 'pendiente_aprobacion' THEN
+    IF EXISTS (SELECT 1 FROM public.nom_calculos c
+                WHERE c.nomina_id = NEW.nomina_id AND c.periodo_desde = NEW.periodo_desde
+                  AND c.periodo_hasta = NEW.periodo_hasta AND c.version > NEW.version) THEN
+      RAISE EXCEPTION 'Hay una versión más nueva de este periodo; manda ésa a aprobación' USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.enviado_at := coalesce(OLD.enviado_at, now());
   END IF;
 
   IF NEW.empresa_id IS DISTINCT FROM OLD.empresa_id OR NEW.nomina_id IS DISTINCT FROM OLD.nomina_id
@@ -708,6 +753,32 @@ REVOKE EXECUTE ON FUNCTION private.nom_calculos_reglas() FROM PUBLIC, anon, auth
 CREATE TRIGGER nom_calculos_reglas
   BEFORE INSERT OR UPDATE ON public.nom_calculos
   FOR EACH ROW EXECUTE FUNCTION private.nom_calculos_reglas();
+
+-- Cuando una versión pasa a pendiente de aprobación, las anteriores del mismo periodo y nómina que no se
+-- aprobaron (borrador, pendiente o con cambios solicitados) pasan a 'reemplazado' y ya no se aprueban.
+CREATE FUNCTION private.nom_calculos_reemplazo()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.estado <> 'pendiente_aprobacion' OR (TG_OP = 'UPDATE' AND OLD.estado = 'pendiente_aprobacion') THEN
+    RETURN NULL;
+  END IF;
+  PERFORM set_config('nom.calculos', 'reemplazo', true);
+  UPDATE public.nom_calculos c
+     SET estado = 'reemplazado'
+   WHERE c.nomina_id = NEW.nomina_id AND c.periodo_desde = NEW.periodo_desde AND c.periodo_hasta = NEW.periodo_hasta
+     AND c.version < NEW.version AND c.estado IN ('borrador', 'pendiente_aprobacion', 'cambios_solicitados');
+  PERFORM set_config('nom.calculos', '', true);
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION private.nom_calculos_reemplazo() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER nom_calculos_reemplazo
+  AFTER INSERT OR UPDATE OF estado ON public.nom_calculos
+  FOR EACH ROW EXECUTE FUNCTION private.nom_calculos_reemplazo();
 
 -- Respuesta del cliente desde /aprobaciones/{id}: aprueba o pide cambios. El cliente no tiene UPDATE
 -- sobre la tabla; sólo esta función, que vuelve a exigir puede_aprobar (y el trigger también).
@@ -790,6 +861,45 @@ CREATE TRIGGER nom_solicitudes_bitacora
 CREATE TRIGGER nom_calculos_bitacora
   AFTER INSERT OR UPDATE OF estado ON public.nom_calculos
   FOR EACH ROW EXECUTE FUNCTION private.nom_bitacora_registrar();
+
+-- ══ Bitácora del padrón: altas y cambios de sueldo, salario, SDI, ingreso, estatus o baja ══
+-- Valor anterior y nuevo, quién (auth.uid(); null si fue el sistema o una carga) y cuándo.
+CREATE FUNCTION private.nom_empleados_bitacora()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  campos text[] := ARRAY['sueldo', 'salario_diario', 'sdi', 'fecha_ingreso', 'estatus', 'fecha_baja'];
+  n jsonb := to_jsonb(NEW);
+  o jsonb;
+  c text;
+  cambios jsonb := '{}';
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    SELECT jsonb_object_agg(k, n->k) INTO cambios FROM unnest(campos || ARRAY['periodicidad', 'origen']) k;
+    INSERT INTO public.nom_bitacora (empresa_id, usuario_id, tabla, registro_id, accion, detalle)
+    VALUES (NEW.empresa_id, auth.uid(), 'nom_empleados', NEW.id, 'alta_padron', jsonb_strip_nulls(cambios));
+    RETURN NULL;
+  END IF;
+  o := to_jsonb(OLD);
+  FOREACH c IN ARRAY campos LOOP
+    IF n->c IS DISTINCT FROM o->c THEN
+      cambios := cambios || jsonb_build_object(c, jsonb_build_object('anterior', o->c, 'nuevo', n->c));
+    END IF;
+  END LOOP;
+  IF cambios <> '{}' THEN
+    INSERT INTO public.nom_bitacora (empresa_id, usuario_id, tabla, registro_id, accion, detalle)
+    VALUES (NEW.empresa_id, auth.uid(), 'nom_empleados', NEW.id, 'cambio_padron', cambios);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION private.nom_empleados_bitacora() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER nom_empleados_bitacora
+  AFTER INSERT OR UPDATE ON public.nom_empleados
+  FOR EACH ROW EXECUTE FUNCTION private.nom_empleados_bitacora();
 
 -- ══ Accesos: quién y cuándo los pone el servidor ═════════════════════════
 CREATE FUNCTION private.nom_accesos_sello()

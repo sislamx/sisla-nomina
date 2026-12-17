@@ -75,6 +75,21 @@ export default function AprobacionDetalle() {
           <span className="font-medium">Comentario:</span> {c.comentario_cliente}
         </p>
       )}
+      {c.estado === "reemplazado" && (
+        <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm">
+          Esta versión fue reemplazada por una más nueva del mismo periodo y ya no se aprueba.{" "}
+          {(() => {
+            const vigente = datos.calculos
+              .filter((x) => x.nomina_id === c.nomina_id && x.periodo_desde === c.periodo_desde && x.periodo_hasta === c.periodo_hasta && x.estado !== "reemplazado")
+              .sort((x, y) => y.version - x.version)[0];
+            return vigente ? (
+              <Link to={`/aprobaciones/${vigente.id}`} className="font-medium text-accent hover:underline">
+                Ver la versión vigente ({vigente.version})
+              </Link>
+            ) : null;
+          })()}
+        </p>
+      )}
       {c.estado === "aprobado" && (
         <p className="text-sm">
           Aprobado por {c.aprobado_por} el {fecha(c.aprobado_at)}.
