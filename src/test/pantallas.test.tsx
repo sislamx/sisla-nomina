@@ -13,17 +13,19 @@ import Calculadora, { LEYENDA_CALCULADORA } from "@/pages/Calculadora";
 import Solicitudes from "@/pages/Solicitudes";
 
 describe("pantallas", () => {
-  it("login: correo y contraseña, y «Iniciar Sesión con Microsoft» preparado pero desactivado", () => {
+  it("login: sólo correo y contraseña; el botón de Microsoft no se muestra", () => {
     render(
       <MemoryRouter>
         <Login />
       </MemoryRouter>,
     );
     expect(screen.getByLabelText(/correo/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Iniciar Sesión con Microsoft/ })).toBeDisabled();
+    expect(screen.getByLabelText(/contraseña/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Microsoft/ })).toBeNull();
+    expect(screen.queryByText(/Microsoft/)).toBeNull();
   });
 
-  it("calculadora: leyenda de estimado", () => {
+  it("calculadora (apagada en el menú, el código se conserva): leyenda de estimado", () => {
     render(<Calculadora />);
     expect(screen.getAllByText(new RegExp(LEYENDA_CALCULADORA)).length).toBeGreaterThan(0);
     expect(LEYENDA_CALCULADORA).toBe("Estimado, sujeto a revisión de SISLA");

@@ -130,25 +130,29 @@ describe("roles", () => {
     expect(await falla(como(db, "anon", `SELECT * FROM nom_empresas`))).toMatch(/permission denied/);
   });
 
-  it("admin opera pero la configuración sólo la lee", async () => {
+  it("admin opera y configura igual que el socio", async () => {
     expect(await como(db, ADMIN, `SELECT id FROM nom_nominas`)).toHaveLength(2);
-    expect(await falla(como(db, ADMIN,
-      `INSERT INTO nom_empresas (razon_social, rfc, nombre_corto) VALUES ('X', 'XXX010101XX1', 'X')`))).toMatch(/row-level security/);
-    expect(await como(db, ADMIN, `UPDATE nom_nominas SET nombre = 'Cambiada' WHERE id = $1 RETURNING id`, [nominaA])).toHaveLength(0);
+    expect(await como(db, ADMIN, `UPDATE nom_nominas SET encargado_id = NULL WHERE id = $1 RETURNING id`, [nominaB])).toHaveLength(1);
     expect(await como(db, ADMIN, `UPDATE nom_empleados SET puesto = 'Gerente' WHERE id = $1 RETURNING id`, [empleadoB])).toHaveLength(1);
   });
 
-  it("el nominista no configura su empresa", async () => {
-    expect(await como(db, NOMINISTA, `UPDATE nom_nominas SET nombre = 'Cambiada' WHERE id = $1 RETURNING id`, [nominaA])).toHaveLength(0);
+  it("el nominista no toca empresas ajenas, parámetros, usuarios ni asignaciones", async () => {
+    expect(await como(db, NOMINISTA, `UPDATE nom_nominas SET nombre = 'Cambiada' WHERE id = $1 RETURNING id`, [nominaB])).toHaveLength(0);
     expect(await falla(como(db, NOMINISTA, `INSERT INTO nom_dias_inhabiles (fecha, descripcion) VALUES ('2099-12-25', 'Navidad')`)))
+      .toMatch(/row-level security/);
+    expect(await como(db, NOMINISTA, `UPDATE nom_perfiles SET nombre = 'X' WHERE user_id = $1 RETURNING user_id`, [CLIENTE_A])).toHaveLength(0);
+    expect(await falla(como(db, NOMINISTA, `INSERT INTO nom_empresa_usuarios (empresa_id, user_id) VALUES ($1, $2)`, [empresaB, NOMINISTA])))
       .toMatch(/row-level security/);
   });
 
-  it("sólo un socio escribe parámetros y días inhábiles; todos los leen", async () => {
+  it("socio y admin agregan parámetros (una fila por vigencia, nunca se reescriben) y días inhábiles; todos leen", async () => {
     await como(db, SOCIO, `INSERT INTO nom_parametros (anio, vigente_desde, clave, valor) VALUES (2026, '2026-02-01', 'uma_diaria', '113.14')`);
     await como(db, SOCIO, `INSERT INTO nom_dias_inhabiles (fecha, descripcion) VALUES ('2099-01-01', 'Año nuevo')`);
-    expect(await falla(como(db, ADMIN,
-      `INSERT INTO nom_parametros (anio, vigente_desde, clave, valor) VALUES (2027, '2027-02-01', 'uma_diaria', '117')`))).toMatch(/row-level security/);
+    await como(db, ADMIN, `INSERT INTO nom_parametros (anio, vigente_desde, clave, valor) VALUES (2027, '2027-02-01', 'uma_diaria', '117')`);
+    expect(await falla(como(db, ADMIN, `UPDATE nom_parametros SET valor = '1' WHERE clave = 'uma_diaria'`))).toMatch(/permission denied/);
+    expect(await falla(sistema(`UPDATE nom_parametros SET valor = '1' WHERE clave = 'uma_diaria'`))).toMatch(/no se reescribe/);
+    expect(await falla(como(db, CLIENTE_A,
+      `INSERT INTO nom_parametros (anio, vigente_desde, clave, valor) VALUES (2028, '2028-02-01', 'uma_diaria', '1')`))).toMatch(/row-level security/);
     expect((await como(db, CLIENTE_A, `SELECT clave FROM nom_parametros`)).length).toBeGreaterThan(0);
   });
 

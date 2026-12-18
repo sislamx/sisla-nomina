@@ -9,13 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
+import { LOGIN_MICROSOFT } from "@/lib/flags";
 
 /**
  * «Iniciar Sesión con Microsoft» (proveedor azure de Supabase): preparado pero desactivado hasta configurar el
- * registro de la app en Entra ID y el proveedor en Supabase; se enciende con VITE_LOGIN_MICROSOFT="true".
+ * registro de la app en Entra ID y el proveedor en Supabase; mientras tanto el botón NO se muestra (sólo correo y
+ * contraseña). Se enciende con VITE_LOGIN_MICROSOFT="true" (src/lib/flags.ts).
  * El equipo SISLA usará Microsoft en las dos apps; los clientes entran con su correo y contraseña.
  */
-export const LOGIN_MICROSOFT = import.meta.env.VITE_LOGIN_MICROSOFT === "true";
+export { LOGIN_MICROSOFT };
 
 function LogoMicrosoft() {
   return (
@@ -180,21 +182,18 @@ export default function Login() {
         >
           Olvidé Mi Contraseña
         </Button>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <Separator className="flex-1" />o<Separator className="flex-1" />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          disabled={!LOGIN_MICROSOFT}
-          title={LOGIN_MICROSOFT ? undefined : "Próximamente"}
-          onClick={entrarMicrosoft}
-        >
-          <LogoMicrosoft />
-          Iniciar Sesión con Microsoft
-        </Button>
-        {!LOGIN_MICROSOFT && <p className="text-center text-xs text-muted-foreground">Próximamente para el equipo SISLA.</p>}
+        {/* Apagado: sólo correo y contraseña. El botón existe pero no se muestra (src/lib/flags.ts). */}
+        {LOGIN_MICROSOFT && (
+          <>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <Separator className="flex-1" />o<Separator className="flex-1" />
+            </div>
+            <Button type="button" variant="outline" className="w-full" onClick={entrarMicrosoft}>
+              <LogoMicrosoft />
+              Iniciar Sesión con Microsoft
+            </Button>
+          </>
+        )}
       </form>
     </AuthShell>
   );

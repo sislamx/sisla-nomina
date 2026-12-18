@@ -4,6 +4,8 @@ import {
   ArrowLeftRight,
   Building2,
   Calculator,
+  ClipboardCheck,
+  UserCog,
   CalendarDays,
   CheckSquare,
   FileText,
@@ -21,6 +23,9 @@ import { usePerfil } from "@/hooks/usePerfil";
 import { Button } from "@/components/ui/button";
 import { TemaToggle } from "@/components/TemaToggle";
 import { SelectorRolDemo } from "@/components/SelectorRolDemo";
+import { Campana } from "@/components/Campana";
+import { useCambiosPendientes } from "@/hooks/useConfig";
+import { CALCULADORA_ACTIVA } from "@/lib/flags";
 import { puedeCambiarEmpresa, inicialesEmpresa } from "@/lib/empresas";
 import { ROL_ETIQUETA, esSisla } from "@/lib/nomina";
 import {
@@ -52,7 +57,8 @@ const NOMINA: Opcion[] = [
   { to: "/solicitudes", etiqueta: "Solicitudes", icono: FileText },
   { to: "/aprobaciones", etiqueta: "Aprobaciones", icono: CheckSquare },
   { to: "/calendario", etiqueta: "Calendario", icono: CalendarDays },
-  { to: "/calculadora", etiqueta: "Calculadora", icono: Calculator },
+  // Apagada (src/lib/flags.ts): no aparece en el menú ni tiene ruta.
+  ...(CALCULADORA_ACTIVA ? [{ to: "/calculadora", etiqueta: "Calculadora", icono: Calculator }] : []),
 ];
 
 const SISLA: Opcion[] = [{ to: "/bandeja", etiqueta: "Bandeja", icono: Inbox }];
@@ -60,6 +66,12 @@ const SISLA: Opcion[] = [{ to: "/bandeja", etiqueta: "Bandeja", icono: Inbox }];
 const CONFIGURACION: Opcion[] = [
   { to: "/empresa", etiqueta: "Empresa", icono: Building2 },
   { to: "/configuracion/parametros", etiqueta: "Parámetros", icono: SlidersHorizontal },
+];
+
+/** Sólo socio y admin. */
+const CONFIGURACION_GLOBAL: Opcion[] = [
+  { to: "/configuracion/cambios", etiqueta: "Cambios por Aprobar", icono: ClipboardCheck },
+  { to: "/configuracion/usuarios", etiqueta: "Usuarios", icono: UserCog },
 ];
 
 /** Grupo del menú con título; se marca activo cuando la ruta está dentro de alguna de sus opciones. */
@@ -74,7 +86,7 @@ function Grupo({ titulo, opciones, children }: { titulo?: string; opciones: Opci
   );
 }
 
-function Opciones({ opciones }: { opciones: Opcion[] }) {
+function Opciones({ opciones, cuentas }: { opciones: Opcion[]; cuentas?: Record<string, number> }) {
   const { pathname } = useLocation();
   return (
     <SidebarMenu>
@@ -84,6 +96,11 @@ function Opciones({ opciones }: { opciones: Opcion[] }) {
             <NavLink to={to} end={to === "/"}>
               <Icono />
               <span>{etiqueta}</span>
+              {!!cuentas?.[to] && (
+                <span className="ml-auto rounded-full bg-status-warning px-1.5 text-xs font-semibold text-status-warning-foreground" aria-label={`${cuentas[to]} pendientes`}>
+                  {cuentas[to]}
+                </span>
+              )}
             </NavLink>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -97,6 +114,10 @@ export function AppLayout() {
   const { data: perfil } = usePerfil();
   const { empresa, empresas } = useEmpresa();
   const sisla = esSisla(perfil);
+  const configura = !!perfil?.activo && (perfil.rol === "socio" || perfil.rol === "admin");
+  const configuracion = configura ? [...CONFIGURACION, ...CONFIGURACION_GLOBAL] : CONFIGURACION;
+  const { data: pendientes = [] } = useCambiosPendientes(null, configura);
+  const cuentas = configura ? { "/configuracion/cambios": pendientes.length } : undefined;
 
   return (
     <SidebarProvider>
@@ -117,8 +138,8 @@ export function AppLayout() {
             </Grupo>
           )}
           {sisla && (
-            <Grupo titulo="Configuración" opciones={CONFIGURACION}>
-              <Opciones opciones={CONFIGURACION} />
+            <Grupo titulo="Configuración" opciones={configuracion}>
+              <Opciones opciones={configuracion} cuentas={cuentas} />
             </Grupo>
           )}
         </SidebarContent>
@@ -158,6 +179,8 @@ export function AppLayout() {
           )}
           <div className="ml-auto flex items-center gap-2">
             <SelectorRolDemo />
+            {/* Avisos internos: sólo personal de SISLA, nunca clientes. */}
+            {sisla && <Campana />}
             {puedeCambiarEmpresa(empresas.length) && (
               <Button asChild variant="outline" size="sm">
                 <Link to="/empresas">

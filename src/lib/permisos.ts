@@ -8,6 +8,8 @@ export interface Permisos {
   /** Personal de SISLA (socio, admin o nominista). */
   sisla: boolean;
   socio: boolean;
+  /** Configura (empresa, usuarios, parámetros, avisos) y aprueba cambios propuestos: socio o admin. */
+  configura: boolean;
   /** Opera la empresa: Bandeja, padrón, cálculos, calendario. */
   opera: boolean;
   /** Llena solicitudes y registra vacaciones. */
@@ -30,6 +32,7 @@ export function permisos(perfil: Perfil | null | undefined, asignaciones: Asigna
     global,
     sisla: global || rol === "nominista",
     socio: rol === "socio",
+    configura: global,
     opera,
     solicita: opera || (rol === "cliente" && !!asig?.puede_solicitar),
     aprueba: !!asig?.puede_aprobar,
