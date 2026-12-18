@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { EMPRESAS_EJEMPLO, PARAMETROS_EJEMPLO, datosEjemplo } from "@/lib/ejemplo";
 
 const EMPRESA = EMPRESAS_EJEMPLO[0];
-const permisos = { perfil: { user_id: "u", nombre: "Socio Ficticio", correo: "s@x.mx", rol: "socio", activo: true }, global: true, sisla: true, socio: true, opera: true, solicita: true, aprueba: true, asignadas: new Set<string>() };
+const permisos = { perfil: { user_id: "u", nombre: "Socio Ficticio", correo: "s@x.mx", rol: "socio", activo: true }, global: true, sisla: true, socio: true, configura: true, opera: true, solicita: true, aprueba: true, asignadas: new Set<string>() };
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: {} } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: null, loading: false, user: null, signOut: vi.fn() }) }));
@@ -17,6 +17,20 @@ vi.mock("@/hooks/useDatos", async (orig) => ({
   useInhabiles: () => new Set<string>(),
 }));
 vi.mock("@/lib/accesos", () => ({ registrarAcceso: vi.fn() }));
+vi.mock("@/hooks/useConfig", async (orig) => {
+  const o = await orig<typeof import("@/hooks/useConfig")>();
+  const mut = () => ({ mutate: vi.fn(), isPending: false });
+  return {
+    ...o,
+    useConfigEmpresa: (id: string) => ({ data: o.configDemo(id), isLoading: false }),
+    useCambiosPendientes: () => ({ data: [], isLoading: false }),
+    useGuardarEmpresa: mut,
+    useSubirDocumento: mut,
+    useGuardarAviso: mut,
+    useAgregarParametro: mut,
+    useDiaInhabil: mut,
+  };
+});
 
 import Inicio from "@/pages/Inicio";
 import Bandeja from "@/pages/Bandeja";

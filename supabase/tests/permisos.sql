@@ -1,6 +1,7 @@
 -- Prueba de permisos de SISLA Nómina en la base. NO deja datos: crea usuarios, empresas, nóminas, empleados,
 -- solicitudes y cálculos ficticios, prueba cada acción con la RLS real (SET LOCAL ROLE authenticated) y al final
 -- lanza una excepción con el resultado, lo que revierte todo.
+-- (Desde la migración 20261218120000_nom_edicion el admin configura igual que el socio.)
 -- Correr en el SQL Editor del proyecto kngbofxkcmuobhdsghrj (como postgres), ya aplicadas las migraciones nom_*.
 -- Esperado: ningún caso con "(mal)".
 DO $$
@@ -67,8 +68,11 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   r := r || CASE WHEN n = 0 THEN 'operar empresa no asignada: sin efecto; ' ELSE 'operar empresa no asignada: CAMBIÓ (mal); ' END;
   UPDATE public.nom_nominas SET nombre = 'CAMBIO' WHERE id = na;
+  SELECT nombre INTO v FROM public.nom_nominas WHERE id = na;
+  r := r || CASE WHEN v = 'Quincenal' THEN 'cambiar nombre de nómina: queda propuesto, no se aplica; ' ELSE 'cambiar nombre de nómina: SE APLICÓ (mal); ' END;
+  UPDATE public.nom_nominas SET nombre = 'CAMBIO' WHERE id = nb;
   GET DIAGNOSTICS n = ROW_COUNT;
-  r := r || CASE WHEN n = 0 THEN 'configurar nómina: sin efecto; ' ELSE 'configurar nómina: CAMBIÓ (mal); ' END;
+  r := r || CASE WHEN n = 0 THEN 'nómina de empresa no asignada: sin efecto; ' ELSE 'nómina de empresa no asignada: CAMBIÓ (mal); ' END;
   BEGIN UPDATE public.nom_solicitudes SET estado = 'falta_informacion' WHERE id = sol; r := r || 'regresar sin nota: ACEPTÓ (mal); ';
   EXCEPTION WHEN check_violation THEN r := r || 'regresar sin nota: rechazado; '; END;
   UPDATE public.nom_solicitudes SET estado = 'en_calculo' WHERE id = sol;
@@ -86,11 +90,10 @@ BEGIN
   r := r || '| ADMIN → ';
   SELECT count(*) INTO n FROM public.nom_empresas WHERE id IN (ea, eb);
   r := r || CASE WHEN n = 2 THEN 've todas: sí; ' ELSE 'no ve todas (mal); ' END;
-  BEGIN INSERT INTO public.nom_empresas (razon_social, rfc, nombre_corto) VALUES ('X', 'ZZC010101AB1', 'X'); r := r || 'crear empresa: ACEPTÓ (mal); ';
-  EXCEPTION WHEN insufficient_privilege THEN r := r || 'crear empresa: rechazado; '; END;
-  BEGIN INSERT INTO public.nom_parametros (anio, vigente_desde, clave, valor) VALUES (2099, '2099-01-01', 'prueba', '1');
-    r := r || 'parámetros: ACEPTÓ (mal); ';
-  EXCEPTION WHEN insufficient_privilege THEN r := r || 'parámetros: rechazado; '; END;
+  INSERT INTO public.nom_empresas (razon_social, rfc, nombre_corto) VALUES ('X', 'ZZC010101AB1', 'X');
+  r := r || 'crear empresa: sí; ';
+  INSERT INTO public.nom_parametros (anio, vigente_desde, clave, valor) VALUES (2099, '2099-01-01', 'prueba', '1');
+  r := r || 'agregar parámetro: sí; ';
   UPDATE public.nom_empleados SET puesto = 'Gerente' WHERE id = empb;
   GET DIAGNOSTICS n = ROW_COUNT;
   r := r || CASE WHEN n = 1 THEN 'operar cualquier empresa: sí; ' ELSE 'operar: NO (mal); ' END;

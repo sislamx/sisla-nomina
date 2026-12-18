@@ -26,6 +26,10 @@ import Calendario from "@/pages/Calendario";
 import Calculadora from "@/pages/Calculadora";
 import EmpresaConfig from "@/pages/empresa/EmpresaConfig";
 import Parametros from "@/pages/Parametros";
+import Usuarios from "@/pages/Usuarios";
+import CambiosPorAprobar from "@/pages/CambiosPorAprobar";
+import { RutaConfig } from "@/components/RutaConfig";
+import { CALCULADORA_ACTIVA } from "@/lib/flags";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -58,11 +62,16 @@ const App = () => (
                       {/* Liga del correo «enviar-aprobacion»: la aprobación se hace aquí, con sesión. */}
                       <Route path="/aprobaciones/:id" element={<AprobacionDetalle />} />
                       <Route path="/calendario" element={<Calendario />} />
-                      <Route path="/calculadora" element={<Calculadora />} />
+                      {CALCULADORA_ACTIVA && <Route path="/calculadora" element={<Calculadora />} />}
                       <Route element={<RutaSisla />}>
                         <Route path="/bandeja" element={<Bandeja />} />
                         <Route path="/empresa" element={<EmpresaConfig />} />
                         <Route path="/configuracion/parametros" element={<Parametros />} />
+                      </Route>
+                      {/* Sólo socio y admin. */}
+                      <Route element={<RutaConfig />}>
+                        <Route path="/configuracion/usuarios" element={<Usuarios />} />
+                        <Route path="/configuracion/cambios" element={<CambiosPorAprobar />} />
                       </Route>
                       {/* Nombre anterior de la pantalla del padrón. */}
                       <Route path="/plantilla" element={<Navigate to="/padron" replace />} />

@@ -8,7 +8,7 @@ Confidencial: uso interno.
 
 Por este portal el cliente le pide a SISLA los movimientos de nómina (altas, bajas y finiquitos, cambios de salario y otras solicitudes), consulta su empresa y su padrón, lleva el saldo de vacaciones y aprueba los cálculos. SISLA trabaja todo desde su **Bandeja**. La especificación funcional de la fase 1 está en [`docs/prd-portal-nominas-fase-1.md`](docs/prd-portal-nominas-fase-1.md) (de Diego). Cuando el prompt de ajuste y el PRD dicen cosas distintas, se sigue el ajuste.
 
-**Etapa 1 (esta rama):** base técnica, migraciones **aplicadas** al proyecto `kngbofxkcmuobhdsghrj` (17-dic-2026, con `supabase db push`; sin datos), pantallas con **datos de ejemplo ficticios**, la Edge Function `enviar-aprobacion` (**sin desplegar**) y pruebas.
+**Etapa 1 (esta rama):** base técnica, migraciones **aplicadas** al proyecto `kngbofxkcmuobhdsghrj` (17-dic-2026; la de edición, `20261218120000_nom_edicion`, el 18-dic-2026; con `supabase db push`; sin datos), pantallas con **datos de ejemplo ficticios**, la Edge Function `enviar-aprobacion` (**sin desplegar**) y pruebas.
 
 ## Reglas
 
@@ -41,17 +41,17 @@ npm run lint
 
 ## Inicio de sesión
 
-- Correo y contraseña. **No hay registro público** (`enable_signup = false`): SISLA da de alta a cada usuario.
-- **«Iniciar Sesión con Microsoft»** (proveedor `azure`) está preparado pero **desactivado**. Se enciende con `VITE_LOGIN_MICROSOFT="true"` y `[auth.external.azure] enabled = true` en `supabase/config.toml`, una vez registrada la app en Entra ID (el secreto va en `SUPABASE_AUTH_EXTERNAL_AZURE_SECRET`, nunca en el repo).
+- **Sólo correo y contraseña.** **No hay registro público** (`enable_signup = false`): cada persona se da de alta en **Configuración › Usuarios**.
+- **«Iniciar Sesión con Microsoft»** (proveedor `azure`): el código existe pero está **apagado y el botón no se muestra** (`src/lib/flags.ts`). Se enciende con `VITE_LOGIN_MICROSOFT="true"` y `[auth.external.azure] enabled = true` en `supabase/config.toml`, una vez registrada la app en Entra ID (el secreto va en `SUPABASE_AUTH_EXTERNAL_AZURE_SECRET`, nunca en el repo).
 - El **equipo SISLA** entrará con Microsoft en las dos apps (Facturación y Nómina). Los **clientes** entran con el **mismo correo** que usan en Facturación.
 
 ## Roles
 
 | Rol | Qué ve | Qué hace |
 |---|---|---|
-| `socio` | Todas las empresas | Todo, incluida la configuración (empresas, registros patronales, nóminas, usuarios, parámetros, días inhábiles) |
-| `admin` | Todas las empresas | Opera todo (Bandeja, padrón, solicitudes, cálculos); la configuración la ve en sólo lectura |
-| `nominista` | Sólo sus empresas asignadas (`nom_empresa_usuarios`) | Opera sus empresas. La Bandeja abre en «Mis Empresas» |
+| `socio` | Todas las empresas | Todo, incluida la configuración (empresas, registros patronales, nóminas, vigencias, documentos, avisos, usuarios, parámetros, días inhábiles) y aprobar cambios propuestos |
+| `admin` | Todas las empresas | **Igual que el socio** (desde `20261218120000_nom_edicion`): opera y configura |
+| `nominista` | Sólo sus empresas asignadas (`nom_empresa_usuarios`) | Opera sus empresas. En los datos de la empresa llena lo vacío y **propone** cambios a lo que ya tiene valor. No ve Usuarios ni Cambios por Aprobar; Parámetros en lectura. La Bandeja abre en «Mis Empresas» |
 | `cliente` | Sólo sus empresas asignadas | Por empresa: `puede_solicitar` (solicitudes y vacaciones) y `puede_aprobar` (cálculos) |
 
 Aprobar un cálculo requiere `puede_aprobar` en la empresa, también para el personal de SISLA. Las funciones de permisos viven en `private` (`SECURITY DEFINER`) y se exponen con envolturas `SECURITY INVOKER` en `public` (`nom_puede_ver_empresa`, `nom_puede_operar`, `nom_puede_solicitar`, `nom_puede_aprobar`, `nom_es_sisla`, `nom_es_socio`).
@@ -93,6 +93,35 @@ Folio consecutivo único (`N-0042`), lo pone la base.
 - **Cambio de salario:** `nuevo_sueldo`, `desde` (pendiente de confirmar con Nóminas).
 - **Otra:** `descripcion`.
 
+## Edición de datos de la empresa y cambios propuestos
+
+Datos generales, registros patronales (con prima de riesgo), nóminas (periodicidad, tipo, encargado), vigencias y documentos (subir y reemplazar) se editan en **Configuración › Empresa**. La regla vive en la base (trigger `private.nom_empresa_cambios`, migración `20261218120000_nom_edicion.sql`), campo por campo:
+
+- **Socio o admin:** se aplica de inmediato.
+- **Nominista asignado:** si el campo está **vacío**, lo llena y se aplica; si **ya tiene valor**, el cambio queda en `nom_cambios_propuestos` (`pendiente`) y **no se aplica**. En pantalla el campo muestra «Cambio pendiente de aprobación». Un registro nuevo (p. ej. otro registro patronal) se aplica porque sólo llena campos vacíos.
+- **Configuración › Cambios por Aprobar** (socio y admin): **aprobar** → el servidor aplica el cambio (`nom_resolver_cambio`; nadie lo aplica a mano y se rechaza si el campo cambió desde que se propuso); **rechazar** exige motivo.
+- Reemplazar un documento sube un archivo nuevo y cambia su ruta; el anterior se conserva (nada se borra).
+- Cada cambio (aplicado o propuesto), aprobación y rechazo queda en `nom_bitacora` con valor anterior y nuevo, quién y cuándo, y genera un **aviso interno** (`nom_notificaciones`, campana del encabezado) para socios, admins y el nominista asignado a esa empresa; **nunca a clientes**. Se marcan como leídos.
+
+Los **avisos** (banners) los editan socio y admin, sin propuesta.
+
+## Usuarios
+
+**Configuración › Usuarios** (socio y admin) es la **única** vía para crear personas: la Edge Function `gestionar-usuario` (service role) crea la cuenta en Auth —con **invitación por correo de Supabase** o con **contraseña temporal** que se muestra una sola vez y no se guarda— y su perfil **con el mismo UUID**. Nunca se captura un UUID a mano; la app no tiene permiso de insertar perfiles.
+
+- El **correo del perfil sale siempre de `auth.users`**: lo copia la base al crear el perfil y un trigger lo sigue cuando cambia en Auth. Es **único sin distinguir mayúsculas** (`lower(correo)`).
+- **Nunca se borra una cuenta.** «Desactivar» pone `activo = false` y **bloquea** el acceso en Auth (ban), conservando UUID e historia; «Reactivar» lo revierte. Sólo se hace por la Edge Function (la base rechaza cambiar `activo` desde la app). Nadie cambia su propio rol ni se desactiva a sí mismo.
+- Rol y asignación de empresas (`puede_solicitar`, `puede_aprobar`) se cambian en la misma pantalla; todo queda en bitácora.
+- Vista **`nom_control_cuentas`** (socio y admin): cuentas de Auth sin perfil, perfiles cuyo correo no coincide con Auth y correos repetidos. **Debe salir vacía**; la pantalla la muestra arriba.
+
+## Parámetros y días inhábiles
+
+Socio y admin agregan **una fila nueva por vigencia** (jornada máxima, salario mínimo); una fila existente **nunca se reescribe** (no hay permiso de `UPDATE` y un trigger lo impide). Los días inhábiles se agregan o se quitan (`activo = false`); su fecha no cambia.
+
+## Funciones apagadas
+
+`src/lib/flags.ts`: la **Calculadora** está apagada (sin menú ni ruta; el código se conserva) y el **login con Microsoft** no se muestra. Inicio ya no tiene «Próximas Fechas»: el calendario vive sólo en su sección.
+
 ## Cálculos de nómina
 
 Estados: `borrador` → `pendiente_aprobacion` → `aprobado` o `cambios_solicitados`; además `reemplazado`. Cada versión nueva del mismo periodo y nómina toma el siguiente número de versión (lo pone el servidor). Cuando una versión pasa a pendiente de aprobación, el servidor marca como **`reemplazado`** las anteriores del mismo periodo que estén en borrador, pendiente o con cambios solicitados; ésas ya no se aprueban ni se modifican, y nadie puede marcar `reemplazado` a mano. Una versión aprobada no se toca. El cliente sólo ve lo que ya se le mandó a aprobación (`enviado_at`): la versión vigente y, como historial, las reemplazadas; nunca un borrador.
@@ -107,7 +136,7 @@ Estados: `borrador` → `pendiente_aprobacion` → `aprobado` o `cambios_solicit
 
 **Ninguna carga de Nominpaq sobrescribe las vacaciones del portal.** La regla está en la base: un trigger rechaza cualquier cambio directo a `nom_vacaciones` que no venga de un movimiento, y el service role sólo tiene `SELECT` sobre esa tabla. El portal es la referencia; Nominpaq se alinea a él.
 
-## Tablas (migraciones `supabase/migrations/2026121712*_nom_*.sql`)
+## Tablas (migraciones `supabase/migrations/202612*_nom_*.sql`)
 
 | Tabla | Para qué |
 |---|---|
@@ -124,8 +153,10 @@ Estados: `borrador` → `pendiente_aprobacion` → `aprobado` o `cambios_solicit
 | `nom_solicitudes` | Solicitudes con folio, estado, plazo IMSS, documentos y sellos de quién y cuándo |
 | `nom_calculos` | Cálculos de nómina por aprobar (versión, totales, aprobación, reemplazo) |
 | `nom_calendario` | Fechas de cada periodo |
-| `nom_parametros` | Jornada máxima y salario mínimo por vigencia (los edita un socio) |
-| `nom_dias_inhabiles` | Días inhábiles para el plazo IMSS (los edita un socio) |
+| `nom_parametros` | Jornada máxima y salario mínimo por vigencia (socio y admin agregan; no se reescriben) |
+| `nom_dias_inhabiles` | Días inhábiles para el plazo IMSS (socio y admin) |
+| `nom_cambios_propuestos` | Cambios del nominista pendientes de aprobación (aprobado / rechazado con motivo) |
+| `nom_notificaciones` | Avisos internos de la campana (sólo personal de SISLA) |
 | `nom_bitacora` | Quién hizo qué y cuándo |
 | `nom_accesos` | Quién consultó o exportó el padrón |
 
@@ -137,6 +168,10 @@ El proyecto **no expone tablas automáticamente**: cada migración da sus `GRANT
 
 `POST { calculo_id }` con la sesión de quien opera la empresa: pasa el cálculo a «pendiente de aprobación» y manda por Resend un correo a quienes pueden aprobar, con los totales y la liga `{NOM_APP_URL}/aprobaciones/{id}`. La aprobación se hace en el portal, con sesión. Secretos: `RESEND_API_KEY`, `NOM_APP_URL`, `NOM_CORREO_REMITENTE`.
 
+## Edge Function `gestionar-usuario` (sin desplegar)
+
+`POST { accion: "crear", correo, nombre, rol, modo: "invitacion" | "temporal" }` o `{ accion: "desactivar" | "reactivar", user_id }`, con la sesión de un socio o admin (`nom_es_config`). Secretos: `NOM_APP_URL` (la invitación regresa a `/restablecer`). Hasta desplegarla, la pantalla Usuarios no puede crear ni desactivar personas.
+
 ## Pendientes (no se construyen en esta etapa)
 
 - Carga del reporte de Nominpaq y las reglas de «qué pisa qué».
@@ -144,8 +179,8 @@ El proyecto **no expone tablas automáticamente**: cada migración da sus `GRANT
 - Alertas de movimientos no soportados.
 - Los dos cálculos (finiquito y nómina) con su nota de advertencia, y las fórmulas de la calculadora.
 - Extracción automática de datos de la constancia de situación fiscal y de la tarjeta patronal.
-- Conectar cada pantalla a Supabase (hoy muestran datos de ejemplo) y las pantallas de edición del socio.
+- Conectar a Supabase las pantallas de operación (hoy muestran datos de ejemplo). Las de configuración (Empresa, Usuarios, Cambios por Aprobar, Parámetros, campana) ya leen y escriben la base.
 - Campos definitivos del cambio de salario (marcados `TODO(Nóminas)`).
 - Verificar los montos de salario mínimo cargados en `20261217120500_nom_parametros_iniciales.sql`: 2026 y 2027 (este último, anunciado por la CONASAMI el 7-dic-2026; confirmar contra la resolución publicada en el DOF antes de usar en producción). Capturar los días inhábiles.
-- Desplegar la Edge Function y configurar el inicio de sesión con Microsoft.
+- Desplegar las Edge Functions (`enviar-aprobacion`, `gestionar-usuario`) y configurar el inicio de sesión con Microsoft.
 - Avisos de rendimiento (nivel INFO) del proyecto: llaves foráneas sin índice e índices aún sin uso; revisarlos cuando haya datos reales.
