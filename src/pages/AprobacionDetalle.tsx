@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, MessageSquare } from "lucide-react";
+import { ArrowLeft, Check, Download, MessageSquare, Send } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { AvisoEjemplo } from "@/components/AvisoEjemplo";
@@ -8,11 +8,12 @@ import { EstadoCalculoBadge } from "@/components/Insignias";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { useDatos } from "@/hooks/useDatos";
+import { useDatos, useRecargar } from "@/hooks/useDatos";
 import { usePermisos } from "@/hooks/usePermisos";
 import { supabase } from "@/integrations/supabase/client";
 import { MODO_DEMO } from "@/lib/demo";
 import { filasTotales } from "@/lib/calculos";
+import { descargar } from "@/lib/storage";
 import { fecha, moneda } from "@/lib/nomina";
 import { TIP_APROBACIONES } from "@/lib/tips";
 
@@ -23,7 +24,8 @@ import { TIP_APROBACIONES } from "@/lib/tips";
 export default function AprobacionDetalle() {
   const { id } = useParams<{ id: string }>();
   const datos = useDatos();
-  const { aprueba } = usePermisos();
+  const recargar = useRecargar();
+  const { aprueba, opera } = usePermisos();
   const c = datos.calculos.find((x) => x.id === id);
   const [comentario, setComentario] = useState("");
   const [trabajando, setTrabajando] = useState(false);
@@ -32,7 +34,7 @@ export default function AprobacionDetalle() {
     return (
       <>
         <PageHeader titulo="Cálculo" nivel={1} />
-        <p className="text-sm text-muted-foreground">No se encontró el cálculo o no tienes acceso a él.</p>
+        <p className="text-sm text-muted-foreground">{datos.cargando ? "Cargando…" : "No se encontró el cálculo o no tienes acceso a él."}</p>
       </>
     );
   }
@@ -45,8 +47,33 @@ export default function AprobacionDetalle() {
     }
     setTrabajando(false);
     if (error) toast.error("No se pudo registrar tu respuesta.");
-    else toast.success(`${aprobar ? "Cálculo aprobado." : "Cambios solicitados."}${datos.ejemplo ? " (Datos de ejemplo: no se guardó.)" : ""}`);
+    else {
+      toast.success(`${aprobar ? "Cálculo aprobado." : "Cambios solicitados."}${datos.ejemplo ? " (Modo demostración: no se guardó.)" : ""}`);
+      setComentario("");
+      await recargar();
+    }
   };
+
+  // SISLA lo manda a aprobación (Edge Function enviar-aprobacion): queda pendiente y, si el correo está
+  // configurado, avisa a quienes pueden aprobar. Sin correo no falla: lo dice en pantalla.
+  const mandar = async () => {
+    if (datos.ejemplo || MODO_DEMO) {
+      toast.info("Modo demostración: no se mandó.");
+      return;
+    }
+    setTrabajando(true);
+    const { data, error } = await supabase.functions.invoke("enviar-aprobacion", { body: { calculo_id: c.id } });
+    setTrabajando(false);
+    if (error) {
+      const detalle = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      toast.error(detalle?.error ?? "No se pudo mandar a aprobación.");
+      return;
+    }
+    if (data?.correo === false) toast.warning(data.aviso ?? "Quedó pendiente de aprobación. El correo no está configurado.");
+    else toast.success(`Mandado a aprobación. Se avisó por correo a ${data?.destinatarios ?? 0} persona(s).`);
+    await recargar();
+  };
+  const puedeMandar = opera && (c.estado === "borrador" || c.estado === "cambios_solicitados");
 
   const nomina = datos.nominas.find((n) => n.id === c.nomina_id)?.nombre ?? "Nómina";
   return (
@@ -61,7 +88,19 @@ export default function AprobacionDetalle() {
         <EstadoCalculoBadge estado={c.estado} />
       </PageHeader>
       {datos.ejemplo && <AvisoEjemplo />}
-      <p className="text-sm text-muted-foreground">Versión {c.version}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-sm text-muted-foreground">Versión {c.version}</p>
+        {c.archivo_path && (
+          <Button variant="outline" size="sm" onClick={() => descargar(c.archivo_path ?? null, datos.ejemplo)}>
+            <Download className="mr-1.5 h-4 w-4" /> Descargar Cálculo
+          </Button>
+        )}
+        {puedeMandar && (
+          <Button size="sm" onClick={mandar} disabled={trabajando}>
+            <Send className="mr-1.5 h-4 w-4" /> Mandar a Aprobación
+          </Button>
+        )}
+      </div>
       <dl className="grid gap-3 rounded-lg border bg-card p-5 sm:grid-cols-3">
         {filasTotales(c.totales).map((t) => (
           <div key={t.clave}>
@@ -92,7 +131,7 @@ export default function AprobacionDetalle() {
       )}
       {c.estado === "aprobado" && (
         <p className="text-sm">
-          Aprobado por {c.aprobado_por} el {fecha(c.aprobado_at)}.
+          Aprobado{c.aprobado_por && datos.nombres[c.aprobado_por] ? ` por ${datos.nombres[c.aprobado_por]}` : ""} el {fecha(c.aprobado_at)}.
         </p>
       )}
       {c.estado === "pendiente_aprobacion" &&

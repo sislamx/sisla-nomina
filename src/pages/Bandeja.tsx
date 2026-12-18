@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { AvisoEjemplo } from "@/components/AvisoEjemplo";
@@ -7,7 +7,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { usePermisos } from "@/hooks/usePermisos";
-import { datosEjemplo } from "@/lib/ejemplo";
+import { useBandeja } from "@/hooks/useDatos";
+import { MODO_DEMO } from "@/lib/demo";
 import { bandejaPorEmpresa } from "@/lib/resumen";
 import { TIPO_SOLICITUD_ETIQUETA, fecha, folio } from "@/lib/nomina";
 import { TIP_BANDEJA } from "@/lib/tips";
@@ -21,8 +22,8 @@ export default function Bandeja() {
   const { perfil, asignadas } = usePermisos();
   const [vista, setVista] = useState<"mias" | "todas">(perfil?.rol === "nominista" ? "mias" : "todas");
 
-  // ETAPA 1: datos de ejemplo de cada empresa visible. TODO(etapa 2): una consulta a nom_solicitudes.
-  const todas = useMemo(() => empresas.flatMap((e) => datosEjemplo(e.id).solicitudes), [empresas]);
+  // Una consulta a nom_solicitudes (abiertas); la RLS deja ver sólo las empresas del usuario.
+  const { data: todas = [], isLoading } = useBandeja();
   const grupos = bandejaPorEmpresa(todas, { mias: vista === "mias", asignadas });
 
   return (
@@ -33,8 +34,8 @@ export default function Bandeja() {
           <ToggleGroupItem value="todas">Todas</ToggleGroupItem>
         </ToggleGroup>
       </PageHeader>
-      <AvisoEjemplo />
-      {!grupos.size && <p className="py-10 text-center text-sm text-muted-foreground">Sin solicitudes abiertas en tus empresas.</p>}
+      {MODO_DEMO && <AvisoEjemplo />}
+      {!grupos.size && <p className="py-10 text-center text-sm text-muted-foreground">{isLoading ? "Cargando…" : "Sin solicitudes abiertas en tus empresas."}</p>}
       {empresas
         .filter((e) => grupos.has(e.id))
         .map((e) => (

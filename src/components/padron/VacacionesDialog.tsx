@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Campo, Opciones } from "@/components/form/Campo";
 import { supabase } from "@/integrations/supabase/client";
+import { useRecargar } from "@/hooks/useDatos";
 import { MODO_DEMO } from "@/lib/demo";
 import { fecha, type Empleado, type MovimientoVacaciones, type Vacaciones } from "@/lib/nomina";
 
@@ -24,6 +25,7 @@ export function VacacionesDialog({
   opera,
   puedeRegistrar,
   ejemplo,
+  nombres = {},
   onClose,
 }: {
   empleado: Empleado;
@@ -33,8 +35,11 @@ export function VacacionesDialog({
   /** Cliente con puede_solicitar o personal que opera la empresa. */
   puedeRegistrar: boolean;
   ejemplo: boolean;
+  /** Nombre de quien registró cada movimiento (si el usuario puede verlo). */
+  nombres?: Record<string, string>;
   onClose: () => void;
 }) {
+  const recargar = useRecargar();
   const [tipo, setTipo] = useState<Tipo | null>(null);
   const [dias, setDias] = useState("");
   const [inicio, setInicio] = useState("");
@@ -50,7 +55,7 @@ export function VacacionesDialog({
     setIntento(true);
     if (!tipo || errorDias) return;
     if (ejemplo || MODO_DEMO) {
-      toast.info("Datos de ejemplo: el movimiento no se guardó.");
+      toast.info("Modo demostración: el movimiento no se guardó.");
       onClose();
       return;
     }
@@ -66,6 +71,7 @@ export function VacacionesDialog({
     if (error) toast.error("No se pudo guardar el movimiento.");
     else {
       toast.success("Vacaciones actualizadas.");
+      await recargar();
       onClose();
     }
   };
@@ -98,7 +104,7 @@ export function VacacionesDialog({
           <ul className="max-h-36 space-y-1 overflow-y-auto text-xs text-muted-foreground" aria-label="Movimientos">
             {movimientos.map((m) => (
               <li key={m.id}>
-                {fecha(m.created_at)} · {TIPO_ETIQUETA[m.tipo]}: {m.dias} {m.fecha_inicio && `(${fecha(m.fecha_inicio)} a ${fecha(m.fecha_fin)})`} · {m.creado_por}
+                {fecha(m.created_at)} · {TIPO_ETIQUETA[m.tipo]}: {m.dias} {m.fecha_inicio && `(${fecha(m.fecha_inicio)} a ${fecha(m.fecha_fin)})`} · {nombres[m.creado_por] ?? (/^[0-9a-f-]{36}$/i.test(m.creado_por) ? "—" : m.creado_por)}
                 {m.nota && ` · ${m.nota}`}
               </li>
             ))}

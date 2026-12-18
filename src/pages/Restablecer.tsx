@@ -53,7 +53,7 @@ export default function Restablecer() {
       return;
     }
     setEnviando(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await supabase.auth.updateUser({ password, data: { debe_cambiar_contrasena: false } });
     setEnviando(false);
     if (error) {
       setError("No se pudo guardar la contraseña. Solicita un enlace nuevo.");

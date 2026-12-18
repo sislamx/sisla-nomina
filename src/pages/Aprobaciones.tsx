@@ -1,12 +1,15 @@
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { AvisoEjemplo } from "@/components/AvisoEjemplo";
 import { EstadoCalculoBadge } from "@/components/Insignias";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDatos } from "@/hooks/useDatos";
+import { useEmpresa } from "@/hooks/useEmpresa";
+import { usePermisos } from "@/hooks/usePermisos";
+import { SubirCalculo } from "@/components/calculos/SubirCalculo";
 import { porPeriodo } from "@/lib/calculos";
 import { cn } from "@/lib/utils";
 import { fecha, moneda, type Calculo } from "@/lib/nomina";
@@ -18,6 +21,9 @@ import { TIP_APROBACIONES } from "@/lib/tips";
  */
 export default function Aprobaciones() {
   const datos = useDatos();
+  const { empresa } = useEmpresa();
+  const { opera } = usePermisos();
+  const [subir, setSubir] = useState(false);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const nombre = (id: string) => datos.nominas.find((n) => n.id === id)?.nombre ?? "Nómina";
   const periodos = porPeriodo(datos.calculos);
@@ -43,7 +49,14 @@ export default function Aprobaciones() {
 
   return (
     <>
-      <PageHeader titulo="Aprobaciones" nivel={1} tip={TIP_APROBACIONES} />
+      <PageHeader titulo="Aprobaciones" nivel={1} tip={TIP_APROBACIONES}>
+        {opera && (
+          <Button onClick={() => setSubir(true)} disabled={!datos.nominas.length} title={datos.nominas.length ? undefined : "La empresa no tiene nóminas"}>
+            <Upload className="mr-1.5 h-4 w-4" />
+            Subir Cálculo
+          </Button>
+        )}
+      </PageHeader>
       {datos.ejemplo && <AvisoEjemplo />}
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table>
@@ -92,13 +105,14 @@ export default function Aprobaciones() {
             {!periodos.length && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                  Sin cálculos.
+                  {datos.cargando ? "Cargando…" : "Sin cálculos."}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
+      {subir && empresa && <SubirCalculo empresaId={empresa.id} nominas={datos.nominas} onClose={() => setSubir(false)} />}
     </>
   );
 }

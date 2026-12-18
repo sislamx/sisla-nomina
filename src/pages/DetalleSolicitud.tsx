@@ -10,7 +10,7 @@ import { ContadorBaja } from "@/components/solicitudes/FormularioBaja";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useDatos, useInhabiles } from "@/hooks/useDatos";
+import { useDatos, useInhabiles, useRecargar } from "@/hooks/useDatos";
 import { usePermisos } from "@/hooks/usePermisos";
 import { supabase } from "@/integrations/supabase/client";
 import { MODO_DEMO } from "@/lib/demo";
@@ -69,6 +69,7 @@ const DESTINO: Partial<Record<Accion, Solicitud["estado"]>> = {
 export default function DetalleSolicitud() {
   const { id } = useParams<{ id: string }>();
   const datos = useDatos();
+  const recargar = useRecargar();
   const inhabiles = useInhabiles();
   const { opera, solicita } = usePermisos();
   const s = datos.solicitudes.find((x) => x.id === id);
@@ -81,7 +82,7 @@ export default function DetalleSolicitud() {
     return (
       <>
         <PageHeader titulo="Solicitud" nivel={1} />
-        <p className="text-sm text-muted-foreground">No se encontró la solicitud o no tienes acceso a ella.</p>
+        <p className="text-sm text-muted-foreground">{datos.cargando ? "Cargando…" : "No se encontró la solicitud o no tienes acceso a ella."}</p>
       </>
     );
   }
@@ -109,17 +110,20 @@ export default function DetalleSolicitud() {
           return ruta;
         };
         if (accion === "subir_documento") cambios.documento_path = await subir("documento", "solicitudes");
+        // Presentada ante el IMSS: con su acuse. Cerrar: la baja con la carta firmada (y el acuse si faltara).
+        if (accion === "presentar_imss") cambios.acuse_imss_path = await subir("acuse", "imss");
         if (accion === "cerrar") {
-          cambios.acuse_imss_path = await subir("acuse", "imss");
+          if (!s.acuse_imss_path && s.tipo !== "otra") cambios.acuse_imss_path = await subir("acuse", "imss");
           if (s.tipo === "baja") cambios.carta_firmada_path = await subir("carta", "imss");
         }
         const r = await actualizarSolicitud(s.id, cambios, datos.ejemplo);
         if (!r.ok) throw new Error(r.mensaje);
       }
-      toast.success(datos.ejemplo ? "Hecho. (Datos de ejemplo: no se guardó.)" : "Hecho.");
+      toast.success(datos.ejemplo ? "Hecho. (Modo demostración: no se guardó.)" : "Hecho.");
       setDialogo(null);
       setNota("");
       setArchivos({});
+      await recargar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo completar.");
     } finally {
@@ -127,9 +131,19 @@ export default function DetalleSolicitud() {
     }
   };
 
-  const necesitaDialogo = (a: Accion) => a === "pedir_informacion" || a === "subir_documento" || a === "cerrar" || a === "cancelar";
-  const listo =
-    dialogo === "pedir_informacion" ? !!nota.trim() : dialogo === "subir_documento" ? !!archivos.documento : dialogo === "cerrar" ? !!archivos.acuse && (s.tipo !== "baja" || !!archivos.carta) : true;
+  // Archivos que pide cada acción.
+  const pideAcuseAlCerrar = !s.acuse_imss_path && s.tipo !== "otra";
+  const archivosDe = (a: Accion | null): [string, string][] =>
+    a === "subir_documento"
+      ? [["documento", "Documento del cálculo"]]
+      : a === "presentar_imss"
+        ? [["acuse", "Acuse del IMSS"]]
+        : a === "cerrar"
+          ? [...(pideAcuseAlCerrar ? ([["acuse", "Acuse del IMSS"]] as [string, string][]) : []), ...(s.tipo === "baja" ? ([["carta", "Carta firmada"]] as [string, string][]) : [])]
+          : [];
+  const necesitaDialogo = (a: Accion) => a === "pedir_informacion" || a === "cancelar" || archivosDe(a).length > 0;
+  const listo = dialogo === "pedir_informacion" ? !!nota.trim() : archivosDe(dialogo).every(([k]) => !!archivos[k]);
+  const etiqueta = (a: Accion) => (a === "cerrar" && s.tipo === "baja" ? "Cerrar con Carta Firmada" : ACCION_ETIQUETA[a]);
 
   return (
     <>
@@ -189,7 +203,7 @@ export default function DetalleSolicitud() {
         <div className="flex flex-wrap gap-2" aria-label="Acciones">
           {disponibles.map((a) => (
             <Button key={a} variant={a === "cancelar" ? "outline" : "default"} disabled={trabajando} onClick={() => (necesitaDialogo(a) ? setDialogo(a) : ejecutar(a))}>
-              {ACCION_ETIQUETA[a]}
+              {etiqueta(a)}
             </Button>
           ))}
         </div>
@@ -211,18 +225,19 @@ export default function DetalleSolicitud() {
       <Dialog open={!!dialogo} onOpenChange={(o) => !o && setDialogo(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{dialogo && ACCION_ETIQUETA[dialogo]}</DialogTitle>
+            <DialogTitle>{dialogo && etiqueta(dialogo)}</DialogTitle>
             <DialogDescription>
               {dialogo === "cancelar" && "Sólo se cancela lo que aún no se presenta ante el IMSS. No se borra: queda en el historial."}
               {dialogo === "pedir_informacion" && "La solicitud regresa al cliente con esta nota; ahí ve qué falta."}
               {dialogo === "subir_documento" && "El cliente lo verá y confirmará el pago; después se presenta el aviso al IMSS."}
-              {dialogo === "cerrar" && (s.tipo === "baja" ? "Adjunta el acuse del IMSS y la carta firmada." : "Adjunta el acuse del IMSS.")}
+              {dialogo === "presentar_imss" && "Adjunta el acuse del IMSS; el cliente lo verá en la solicitud."}
+              {dialogo === "cerrar" && (s.tipo === "baja" ? "Adjunta la carta firmada; la persona pasa al histórico del padrón." : "La solicitud queda cerrada; no se borra.")}
             </DialogDescription>
           </DialogHeader>
           {dialogo === "pedir_informacion" && <Textarea aria-label="Qué falta" rows={3} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Qué falta y por qué" />}
-          {(dialogo === "subir_documento" || dialogo === "cerrar") && (
+          {archivosDe(dialogo).length > 0 && (
             <div className="space-y-2">
-              {(dialogo === "subir_documento" ? [["documento", "Documento del cálculo"]] : [["acuse", "Acuse del IMSS"], ...(s.tipo === "baja" ? [["carta", "Carta firmada"]] : [])]).map(([k, t]) => (
+              {archivosDe(dialogo).map(([k, t]) => (
                 <label key={k} className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm hover:bg-muted">
                   <Upload className="h-4 w-4" aria-hidden />
                   {archivos[k]?.name ?? t}

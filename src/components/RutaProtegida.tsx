@@ -4,6 +4,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePerfil } from "@/hooks/usePerfil";
 import { Button } from "@/components/ui/button";
 import SinAcceso from "@/pages/SinAcceso";
+import { AuthShell } from "@/components/AuthShell";
+import { CambiarContrasena } from "@/components/cuenta/CambiarContrasena";
+import { debeCambiarContrasena } from "@/lib/cuenta";
 
 function Cargando() {
   return (
@@ -26,6 +29,17 @@ export function RutaProtegida() {
   if (!session) return <Navigate to="/login" replace state={{ desde: location.pathname }} />;
   // Llegó con el enlace de "olvidé mi contraseña": primero fija la nueva.
   if (recuperando) return <Navigate to="/restablecer" replace />;
+  // Entró con contraseña temporal: la cambia antes de usar el portal.
+  if (debeCambiarContrasena(session.user)) {
+    return (
+      <AuthShell titulo="Cambia tu Contraseña" descripcion="Entraste con una contraseña temporal. Elige una nueva para continuar.">
+        <CambiarContrasena correo={session.user.email ?? ""} />
+        <Button variant="link" className="mt-2 w-full" onClick={signOut}>
+          Cerrar Sesión
+        </Button>
+      </AuthShell>
+    );
+  }
   if (perfil.isLoading) return <Cargando />;
 
   if (perfil.isError) {

@@ -1,5 +1,5 @@
 // Permisos en la empresa elegida. Espejo de private.nom_puede_* (la base los vuelve a exigir).
-import type { Asignacion, Perfil } from "@/lib/nomina";
+import type { Asignacion, Perfil, Rol } from "@/lib/nomina";
 
 export interface Permisos {
   perfil: Perfil | null;
@@ -38,4 +38,16 @@ export function permisos(perfil: Perfil | null | undefined, asignaciones: Asigna
     aprueba: !!asig?.puede_aprobar,
     asignadas,
   };
+}
+
+/**
+ * Regla de roles (espejo de private.nom_puede_gestionar_como y de la Edge Function gestionar-usuario; la base la
+ * vuelve a exigir): el socio maneja a todos; el admin sólo crea y maneja noministas y clientes, y no asigna los
+ * roles socio ni admin. actual: rol que hoy tiene la persona (null al crearla). nuevo: el que se le asigna.
+ */
+export function puedeGestionar(actor: Rol | null | undefined, actual: Rol | null, nuevo: Rol | null) {
+  if (actor === "socio") return true;
+  if (actor !== "admin") return false;
+  const operativo = (r: Rol | null) => r === null || r === "nominista" || r === "cliente";
+  return operativo(actual) && operativo(nuevo);
 }

@@ -10,7 +10,7 @@ import { Bloque, Campo } from "@/components/form/Campo";
 import { FormularioAlta } from "@/components/solicitudes/FormularioAlta";
 import { FormularioBaja } from "@/components/solicitudes/FormularioBaja";
 import { useFormulario } from "@/components/solicitudes/useFormulario";
-import { useDatos, useInhabiles, useParametros } from "@/hooks/useDatos";
+import { useDatos, useInhabiles, useParametros, useRecargar } from "@/hooks/useDatos";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { guardarSolicitud } from "@/lib/solicitudes";
 import { hoyMonterrey } from "@/lib/plazos";
@@ -39,6 +39,7 @@ export function EditorSolicitud({
   const navigate = useNavigate();
   const { empresa } = useEmpresa();
   const datos = useDatos();
+  const recargar = useRecargar();
   const { data: param } = useParametros();
   const inhabiles = useInhabiles();
   const hoy = hoyMonterrey();
@@ -65,7 +66,8 @@ export function EditorSolicitud({
       return;
     }
     const texto = estado === "recibida" ? "Solicitud enviada a SISLA." : estado === "preavisada" ? "Baja avisada." : "Guardado.";
-    toast.success(r.ejemplo ? `${texto} (Datos de ejemplo: no se guardó.)` : texto);
+    toast.success(r.ejemplo ? `${texto} (Modo demostración: no se guardó.)` : texto);
+    await recargar();
     navigate(r.id ? `/solicitudes/${r.id}` : `/solicitudes?pestana=${PESTANA[tipo]}`);
   };
 

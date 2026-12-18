@@ -28,6 +28,7 @@ import EmpresaConfig from "@/pages/empresa/EmpresaConfig";
 import Parametros from "@/pages/Parametros";
 import Usuarios from "@/pages/Usuarios";
 import CambiosPorAprobar from "@/pages/CambiosPorAprobar";
+import MiCuenta from "@/pages/MiCuenta";
 import { RutaConfig } from "@/components/RutaConfig";
 import { CALCULADORA_ACTIVA } from "@/lib/flags";
 
@@ -62,6 +63,7 @@ const App = () => (
                       {/* Liga del correo «enviar-aprobacion»: la aprobación se hace aquí, con sesión. */}
                       <Route path="/aprobaciones/:id" element={<AprobacionDetalle />} />
                       <Route path="/calendario" element={<Calendario />} />
+                      <Route path="/mi-cuenta" element={<MiCuenta />} />
                       {CALCULADORA_ACTIVA && <Route path="/calculadora" element={<Calculadora />} />}
                       <Route element={<RutaSisla />}>
                         <Route path="/bandeja" element={<Bandeja />} />

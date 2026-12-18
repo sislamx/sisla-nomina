@@ -1,9 +1,11 @@
-// Edge Function «enviar-aprobacion» (NO desplegada en la etapa 1).
+// Edge Function «enviar-aprobacion».
 // SISLA manda a aprobación un cálculo: lo pasa a «pendiente_aprobacion» (con la sesión del operador, por la
 // RLS y los triggers) y avisa por correo (Resend) a quienes pueden aprobar en la empresa, con los totales y
 // la liga {NOM_APP_URL}/aprobaciones/{id}. La aprobación se hace en el portal, con sesión.
+// Si el correo no está configurado (sin RESEND_API_KEY o sin remitente) o nadie puede aprobar, el cálculo
+// queda igual pendiente de aprobación y la respuesta lo dice ({ correo: false, aviso }); no falla.
 //
-// Secretos (supabase secrets set …): RESEND_API_KEY, NOM_APP_URL, NOM_CORREO_REMITENTE.
+// Secretos (supabase secrets set …): NOM_APP_URL; para el correo, RESEND_API_KEY y NOM_CORREO_REMITENTE.
 // Entrada: POST { calculo_id: uuid }.
 import { ErrorUsuario, admin, exigirOperador, json, servir } from "../_shared/comun.ts";
 import { correoAprobacion } from "../_shared/correoAprobacion.ts";
@@ -40,7 +42,14 @@ servir(async (req) => {
     ? await sa.from("nom_perfiles").select("correo").in("user_id", ids).eq("activo", true)
     : { data: [] as { correo: string }[] };
   const para = [...new Set((perfiles ?? []).map((p) => p.correo))];
-  if (!para.length) throw new ErrorUsuario(409, "Nadie puede aprobar en esta empresa. Configúralo en Empresa → Usuarios.");
+  if (!para.length) {
+    return json(200, { ok: true, correo: false, aviso: "Quedó pendiente de aprobación, pero nadie puede aprobar en esta empresa. Dale el permiso en Configuración › Usuarios." });
+  }
+  const llave = Deno.env.get("RESEND_API_KEY");
+  const remitente = Deno.env.get("NOM_CORREO_REMITENTE");
+  if (!llave || !remitente) {
+    return json(200, { ok: true, correo: false, aviso: "Quedó pendiente de aprobación. El correo aún no está configurado: avisa al cliente por otro medio." });
+  }
 
   const correo = correoAprobacion({
     empresa: empresa?.nombre_corto ?? "",
@@ -49,18 +58,18 @@ servir(async (req) => {
     periodoHasta: calculo.periodo_hasta,
     version: calculo.version,
     totales: calculo.totales ?? {},
-    appUrl: Deno.env.get("NOM_APP_URL")!,
+    appUrl: Deno.env.get("NOM_APP_URL") ?? "",
     calculoId: calculo.id,
   });
 
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: Deno.env.get("NOM_CORREO_REMITENTE"), to: para, subject: correo.asunto, html: correo.html, text: correo.texto }),
+    headers: { Authorization: `Bearer ${llave}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: remitente, to: para, subject: correo.asunto, html: correo.html, text: correo.texto }),
   });
   if (!r.ok) {
     console.error("Resend respondió", r.status);
-    throw new ErrorUsuario(502, "No se pudo enviar el correo. El cálculo quedó pendiente de aprobación.");
+    return json(200, { ok: true, correo: false, aviso: "Quedó pendiente de aprobación, pero no se pudo enviar el correo. Avisa al cliente por otro medio." });
   }
 
   // Bitácora: quién mandó, cuándo y a cuántos (sin direcciones).
@@ -73,5 +82,5 @@ servir(async (req) => {
     detalle: { destinatarios: para.length, version: calculo.version },
   });
 
-  return json(200, { ok: true, destinatarios: para.length });
+  return json(200, { ok: true, correo: true, destinatarios: para.length });
 });

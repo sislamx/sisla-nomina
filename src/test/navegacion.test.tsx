@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { EMPRESAS_EJEMPLO, PARAMETROS_EJEMPLO, datosEjemplo } from "@/lib/ejemplo";
+import { datosDemo } from "@/hooks/useDatos";
 
 const EMPRESA = EMPRESAS_EJEMPLO[0];
 const permisos = { perfil: { user_id: "u", nombre: "Socio Ficticio", correo: "s@x.mx", rol: "socio", activo: true }, global: true, sisla: true, socio: true, configura: true, opera: true, solicita: true, aprueba: true, asignadas: new Set<string>() };
@@ -13,6 +14,10 @@ vi.mock("@/hooks/usePermisos", () => ({ usePermisos: () => permisos }));
 vi.mock("@/hooks/useEmpresa", () => ({ useEmpresa: () => ({ empresa: EMPRESA, empresas: EMPRESAS_EJEMPLO, cargando: false, error: false, elegir: vi.fn(), olvidar: vi.fn() }) }));
 vi.mock("@/hooks/useDatos", async (orig) => ({
   ...(await orig<typeof import("@/hooks/useDatos")>()),
+  // Las pantallas con los datos ficticios del modo demostración (sin base).
+  useDatos: () => datosDemo(EMPRESA.id),
+  useBandeja: () => ({ data: EMPRESAS_EJEMPLO.flatMap((e) => datosEjemplo(e.id).solicitudes), isLoading: false }),
+  useRecargar: () => async () => {},
   useParametros: () => ({ data: { parametros: PARAMETROS_EJEMPLO, inhabiles: [] }, isLoading: false }),
   useInhabiles: () => new Set<string>(),
 }));
