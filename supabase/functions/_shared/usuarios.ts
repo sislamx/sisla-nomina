@@ -5,7 +5,7 @@ export const ROLES: Rol[] = ["socio", "admin", "nominista", "cliente"];
 
 export type Peticion =
   | { accion: "crear"; correo: string; nombre: string; rol: Rol; modo: "invitacion" | "temporal" }
-  | { accion: "desactivar" | "reactivar"; user_id: string };
+  | { accion: "desactivar" | "reactivar" | "temporal"; user_id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CORREO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -22,7 +22,7 @@ export function validarPeticion(cuerpo: unknown): Peticion | string {
     if (c.modo !== "invitacion" && c.modo !== "temporal") return "Elige cómo se crea la cuenta.";
     return { accion: "crear", correo, nombre, rol: c.rol as Rol, modo: c.modo };
   }
-  if (c.accion === "desactivar" || c.accion === "reactivar") {
+  if (c.accion === "desactivar" || c.accion === "reactivar" || c.accion === "temporal") {
     if (typeof c.user_id !== "string" || !UUID.test(c.user_id)) return "Falta la persona.";
     return { accion: c.accion, user_id: c.user_id };
   }

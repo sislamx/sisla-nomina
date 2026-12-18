@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Building2, CheckCircle2, Plus, Power, PowerOff } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, KeyRound, Pencil, Plus, Power, PowerOff } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,17 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { ContrasenaTemporal } from "@/components/usuarios/ContrasenaTemporal";
 import { useAuth } from "@/hooks/useAuth";
 import { usePerfil } from "@/hooks/usePerfil";
 import { puedeGestionar } from "@/lib/permisos";
@@ -35,6 +46,20 @@ export default function Usuarios() {
   const [alta, setAlta] = useState<{ nombre: string; correo: string; rol: Rol; modo: "invitacion" | "temporal" } | null>(null);
   const [temporal, setTemporal] = useState<{ correo: string; contrasena: string } | null>(null);
   const [asignar, setAsignar] = useState<PerfilUsuario | null>(null);
+  const [editar, setEditar] = useState<{ perfil: PerfilUsuario; nombre: string } | null>(null);
+  const [confirmar, setConfirmar] = useState<{ perfil: PerfilUsuario; accion: "desactivar" | "temporal" } | null>(null);
+
+  const ejecutar = (perfil: PerfilUsuario, accion: "desactivar" | "reactivar" | "temporal") =>
+    gestionar.mutate(
+      { accion, user_id: perfil.user_id },
+      {
+        onSuccess: (r) => {
+          if (!r) return;
+          if (accion === "temporal" && r.contrasena_temporal) setTemporal({ correo: perfil.correo, contrasena: r.contrasena_temporal });
+          else toast.success(accion === "desactivar" ? "Acceso bloqueado." : "Acceso reactivado.");
+        },
+      },
+    );
   const perfiles = data?.perfiles ?? [];
   const asignaciones = data?.asignaciones ?? [];
   const nombreEmpresa = useMemo(() => new Map(empresas.map((e) => [e.id, e.nombre_corto])), [empresas]);
@@ -92,7 +117,16 @@ export default function Usuarios() {
               const suyas = asignaciones.filter((a) => a.user_id === p.user_id && a.activo);
               return (
                 <TableRow key={p.user_id} className={p.activo ? "" : "text-muted-foreground"}>
-                  <TableCell className="font-medium">{p.nombre}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="inline-flex items-center gap-1">
+                      {p.nombre}
+                      {(propio || maneja) && (
+                        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Editar nombre de ${p.nombre}`} onClick={() => setEditar({ perfil: p, nombre: p.nombre })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell>{p.correo}</TableCell>
                   <TableCell>
                     <Select
@@ -123,17 +157,19 @@ export default function Usuarios() {
                         Empresas
                       </Button>
                     )}
+                    {!propio && maneja && p.activo && (
+                      <Button variant="ghost" size="sm" disabled={gestionar.isPending} onClick={() => setConfirmar({ perfil: p, accion: "temporal" })}>
+                        <KeyRound className="mr-1 h-4 w-4" />
+                        Nueva Contraseña Temporal
+                      </Button>
+                    )}
                     {!propio && maneja && (
                       <Button
                         variant="ghost"
                         size="sm"
                         disabled={gestionar.isPending}
-                        onClick={() =>
-                          gestionar.mutate(
-                            { accion: p.activo ? "desactivar" : "reactivar", user_id: p.user_id },
-                            { onSuccess: (r) => r && toast.success(p.activo ? "Acceso bloqueado." : "Acceso reactivado.") },
-                          )
-                        }
+                        // Desactivar pide confirmación; reactivar va directo.
+                        onClick={() => (p.activo ? setConfirmar({ perfil: p, accion: "desactivar" }) : ejecutar(p, "reactivar"))}
                       >
                         {p.activo ? <PowerOff className="mr-1 h-4 w-4" /> : <Power className="mr-1 h-4 w-4" />}
                         {p.activo ? "Desactivar" : "Reactivar"}
@@ -224,21 +260,65 @@ export default function Usuarios() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!temporal} onOpenChange={(o) => !o && setTemporal(null)}>
+      {temporal && <ContrasenaTemporal correo={temporal.correo} contrasena={temporal.contrasena} onCerrar={() => setTemporal(null)} />}
+
+      <AlertDialog open={!!confirmar} onOpenChange={(o) => !o && setConfirmar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmar?.accion === "desactivar" ? `¿Desactivar a ${confirmar.perfil.nombre}?` : `¿Nueva contraseña temporal para ${confirmar?.perfil.nombre}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmar?.accion === "desactivar"
+                ? "Ya no podrá entrar. Su cuenta y su historia se conservan; puedes reactivarla después."
+                : "Su contraseña actual deja de servir. La nueva se muestra una sola vez y deberá cambiarla al entrar."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              className={confirmar?.accion === "desactivar" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}
+              onClick={() => {
+                if (confirmar) ejecutar(confirmar.perfil, confirmar.accion);
+                setConfirmar(null);
+              }}
+            >
+              {confirmar?.accion === "desactivar" ? "Desactivar" : "Generar Contraseña"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!editar} onOpenChange={(o) => !o && setEditar(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Contraseña Temporal</DialogTitle>
-            <DialogDescription>Entrégala por un medio seguro. No se vuelve a mostrar ni se guarda; la persona debe cambiarla al entrar.</DialogDescription>
+            <DialogTitle>Corregir Nombre</DialogTitle>
+            <DialogDescription>Queda en la bitácora con el nombre anterior y el nuevo.</DialogDescription>
           </DialogHeader>
-          {temporal && (
-            <div className="space-y-2 text-sm">
-              <div>{temporal.correo}</div>
-              <div className="select-all rounded-md border bg-muted px-3 py-2 font-mono text-base">{temporal.contrasena}</div>
-            </div>
+          {editar && (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const nombre = editar.nombre.trim().replace(/\s+/g, " ");
+                if (!nombre || nombre === editar.perfil.nombre) return;
+                actualizar.mutate({ user_id: editar.perfil.user_id, valores: { nombre } }, { onSuccess: () => setEditar(null) });
+              }}
+            >
+              <div>
+                <Label htmlFor="editar-nombre">Nombre</Label>
+                <Input id="editar-nombre" className="mt-1" value={editar.nombre} onChange={(e) => setEditar({ ...editar, nombre: e.target.value })} />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setEditar(null)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={!editar.nombre.trim() || editar.nombre.trim().replace(/\s+/g, " ") === editar.perfil.nombre || actualizar.isPending}>
+                  Guardar
+                </Button>
+              </DialogFooter>
+            </form>
           )}
-          <DialogFooter>
-            <Button onClick={() => setTemporal(null)}>Listo</Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

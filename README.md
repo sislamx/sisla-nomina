@@ -113,6 +113,9 @@ Los **avisos** (banners) los editan socio y admin, sin propuesta.
 - **Nunca se borra una cuenta.** «Desactivar» pone `activo = false` y **bloquea** el acceso en Auth (ban), conservando UUID e historia; «Reactivar» lo revierte. Sólo se hace por la Edge Function (la base rechaza cambiar `activo` desde la app). Nadie cambia su propio rol ni se desactiva a sí mismo.
 - Rol y asignación de empresas (`puede_solicitar`, `puede_aprobar`) se cambian en la misma pantalla; todo queda en bitácora.
 - **Seguridad de roles** (migración `20261219120000_nom_roles`): sólo un **socio** crea, cambia de rol, desactiva o reactiva a un socio o a un admin, y sólo un socio asigna esos roles. El **admin** crea y maneja sólo noministas y clientes. La regla vive en la base (trigger `nom_perfiles_jerarquia`), en la Edge Function y en la pantalla (que sólo ofrece lo permitido). La Edge Function escribe perfiles sólo con `public.nom_gestionar_perfil` (sólo service role), que recibe quién actúa y la base vuelve a revisar.
+- **Corregir nombre** (lápiz junto al nombre): socio y admin, con la misma regla de roles (sólo un socio corrige a un socio o admin; migración `20261220120000_nom_usuarios_ajustes`); cada quien puede corregir el suyo. Queda en la bitácora con valor anterior y nuevo.
+- **Nueva Contraseña Temporal** (por persona activa, nunca la propia: para eso está Mi Cuenta): `gestionar-usuario` (`accion: "temporal"`) genera una nueva, pone la marca de cambio obligatorio y la devuelve una vez; misma regla de roles; la bitácora la anota (`contrasena_temporal`) sin la contraseña.
+- La ventana de la contraseña temporal (alta o nueva) tiene **Copiar** y no se cierra hasta marcar **«Ya la copié»**. **Desactivar** pide confirmación.
 - Vista **`nom_control_cuentas`** (socio y admin): cuentas de Auth sin perfil, perfiles cuyo correo no coincide con Auth y correos repetidos. **Debe salir vacía**; la pantalla la muestra arriba.
 
 ## Mi Cuenta

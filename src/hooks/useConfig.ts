@@ -348,9 +348,9 @@ function useRefrescarUsuarios() {
 
 export type PeticionUsuario =
   | { accion: "crear"; correo: string; nombre: string; rol: Rol; modo: "invitacion" | "temporal" }
-  | { accion: "desactivar" | "reactivar"; user_id: string };
+  | { accion: "desactivar" | "reactivar" | "temporal"; user_id: string };
 
-/** Crear, desactivar o reactivar: sólo por la Edge Function gestionar-usuario (Auth y perfil juntos). */
+/** Crear, desactivar, reactivar o dar una contraseña temporal nueva: sólo por la Edge Function gestionar-usuario (Auth y perfil juntos). */
 export function useGestionarUsuario() {
   const refrescar = useRefrescarUsuarios();
   return useMutation({
