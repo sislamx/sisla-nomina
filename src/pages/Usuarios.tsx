@@ -11,6 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
+import { usePerfil } from "@/hooks/usePerfil";
+import { puedeGestionar } from "@/lib/permisos";
 import { useActualizarPerfil, useControlCuentas, useGestionarUsuario, useGuardarAsignacion, useTodasEmpresas, useUsuarios } from "@/hooks/useConfig";
 import type { AsignacionUsuario, PerfilUsuario } from "@/lib/edicion";
 import { ROL_ETIQUETA, type Rol } from "@/lib/nomina";
@@ -24,6 +26,7 @@ const ROLES: Rol[] = ["socio", "admin", "nominista", "cliente"];
  */
 export default function Usuarios() {
   const { user } = useAuth();
+  const { data: yo } = usePerfil();
   const { data, isLoading } = useUsuarios();
   const { data: empresas = [] } = useTodasEmpresas();
   const { data: control = [] } = useControlCuentas();
@@ -35,13 +38,15 @@ export default function Usuarios() {
   const perfiles = data?.perfiles ?? [];
   const asignaciones = data?.asignaciones ?? [];
   const nombreEmpresa = useMemo(() => new Map(empresas.map((e) => [e.id, e.nombre_corto])), [empresas]);
+  // Sólo un socio maneja a socios y admins y asigna esos roles; el admin, sólo noministas y clientes.
+  const rolesAlta = ROLES.filter((r) => puedeGestionar(yo?.rol, null, r));
 
   return (
     <>
       <PageHeader titulo="Usuarios" nivel={1} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">No hay registro público: cada persona se da de alta aquí. Nunca se borra una cuenta; se desactiva.</p>
-        <Button size="sm" onClick={() => setAlta({ nombre: "", correo: "", rol: "cliente", modo: "invitacion" })}>
+        <Button size="sm" disabled={!rolesAlta.length} onClick={() => setAlta({ nombre: "", correo: "", rol: "cliente", modo: "invitacion" })}>
           <Plus className="mr-1.5 h-4 w-4" />
           Dar de Alta
         </Button>
@@ -83,18 +88,23 @@ export default function Usuarios() {
           <TableBody>
             {perfiles.map((p) => {
               const propio = p.user_id === user?.id;
+              const maneja = puedeGestionar(yo?.rol, p.rol, null);
               const suyas = asignaciones.filter((a) => a.user_id === p.user_id && a.activo);
               return (
                 <TableRow key={p.user_id} className={p.activo ? "" : "text-muted-foreground"}>
                   <TableCell className="font-medium">{p.nombre}</TableCell>
                   <TableCell>{p.correo}</TableCell>
                   <TableCell>
-                    <Select value={p.rol} disabled={propio || actualizar.isPending} onValueChange={(rol) => actualizar.mutate({ user_id: p.user_id, valores: { rol: rol as Rol } })}>
+                    <Select
+                      value={p.rol}
+                      disabled={propio || !maneja || actualizar.isPending}
+                      onValueChange={(rol) => actualizar.mutate({ user_id: p.user_id, valores: { rol: rol as Rol } })}
+                    >
                       <SelectTrigger className="h-8 w-36" aria-label={`Rol de ${p.nombre}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {ROLES.map((r) => (
+                        {ROLES.filter((r) => r === p.rol || puedeGestionar(yo?.rol, p.rol, r)).map((r) => (
                           <SelectItem key={r} value={r}>
                             {ROL_ETIQUETA[r]}
                           </SelectItem>
@@ -113,7 +123,7 @@ export default function Usuarios() {
                         Empresas
                       </Button>
                     )}
-                    {!propio && (
+                    {!propio && maneja && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -183,7 +193,7 @@ export default function Usuarios() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ROLES.map((r) => (
+                    {rolesAlta.map((r) => (
                       <SelectItem key={r} value={r}>
                         {ROL_ETIQUETA[r]}
                       </SelectItem>

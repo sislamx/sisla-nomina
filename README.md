@@ -8,7 +8,7 @@ Confidencial: uso interno.
 
 Por este portal el cliente le pide a SISLA los movimientos de nómina (altas, bajas y finiquitos, cambios de salario y otras solicitudes), consulta su empresa y su padrón, lleva el saldo de vacaciones y aprueba los cálculos. SISLA trabaja todo desde su **Bandeja**. La especificación funcional de la fase 1 está en [`docs/prd-portal-nominas-fase-1.md`](docs/prd-portal-nominas-fase-1.md) (de Diego). Cuando el prompt de ajuste y el PRD dicen cosas distintas, se sigue el ajuste.
 
-**Etapa 1 (esta rama):** base técnica, migraciones **aplicadas** al proyecto `kngbofxkcmuobhdsghrj` (17-dic-2026; la de edición, `20261218120000_nom_edicion`, el 18-dic-2026; con `supabase db push`; sin datos), pantallas con **datos de ejemplo ficticios**, la Edge Function `enviar-aprobacion` (**sin desplegar**) y pruebas.
+**Etapa 1 (esta rama):** base técnica, migraciones **aplicadas** al proyecto `kngbofxkcmuobhdsghrj` (17-dic-2026; la de edición, `20261218120000_nom_edicion`, el 18-dic-2026; con `supabase db push`; sólo la empresa de prueba ficticia), pantallas conectadas a la base, Edge Functions `enviar-aprobacion` y `gestionar-usuario` **desplegadas** (18-dic-2026, igual que la migración de roles `20261219120000_nom_roles`) y pruebas.
 
 ## Reglas
 
@@ -112,6 +112,7 @@ Los **avisos** (banners) los editan socio y admin, sin propuesta.
 - El **correo del perfil sale siempre de `auth.users`**: lo copia la base al crear el perfil y un trigger lo sigue cuando cambia en Auth. Es **único sin distinguir mayúsculas** (`lower(correo)`).
 - **Nunca se borra una cuenta.** «Desactivar» pone `activo = false` y **bloquea** el acceso en Auth (ban), conservando UUID e historia; «Reactivar» lo revierte. Sólo se hace por la Edge Function (la base rechaza cambiar `activo` desde la app). Nadie cambia su propio rol ni se desactiva a sí mismo.
 - Rol y asignación de empresas (`puede_solicitar`, `puede_aprobar`) se cambian en la misma pantalla; todo queda en bitácora.
+- **Seguridad de roles** (migración `20261219120000_nom_roles`): sólo un **socio** crea, cambia de rol, desactiva o reactiva a un socio o a un admin, y sólo un socio asigna esos roles. El **admin** crea y maneja sólo noministas y clientes. La regla vive en la base (trigger `nom_perfiles_jerarquia`), en la Edge Function y en la pantalla (que sólo ofrece lo permitido). La Edge Function escribe perfiles sólo con `public.nom_gestionar_perfil` (sólo service role), que recibe quién actúa y la base vuelve a revisar.
 - Vista **`nom_control_cuentas`** (socio y admin): cuentas de Auth sin perfil, perfiles cuyo correo no coincide con Auth y correos repetidos. **Debe salir vacía**; la pantalla la muestra arriba.
 
 ## Parámetros y días inhábiles
@@ -164,13 +165,21 @@ Storage: bucket privado **`nomina`** con rutas `{empresa_id}/solicitudes/…`, `
 
 El proyecto **no expone tablas automáticamente**: cada migración da sus `GRANT` explícitos y quita los privilegios por omisión (`DELETE`, `TRUNCATE`, etc.) a `anon`, `authenticated` y `service_role`.
 
-## Edge Function `enviar-aprobacion` (sin desplegar)
+## Edge Function `enviar-aprobacion` (desplegada)
 
-`POST { calculo_id }` con la sesión de quien opera la empresa: pasa el cálculo a «pendiente de aprobación» y manda por Resend un correo a quienes pueden aprobar, con los totales y la liga `{NOM_APP_URL}/aprobaciones/{id}`. La aprobación se hace en el portal, con sesión. Secretos: `RESEND_API_KEY`, `NOM_APP_URL`, `NOM_CORREO_REMITENTE`.
+`POST { calculo_id }` con la sesión de quien opera la empresa: pasa el cálculo a «pendiente de aprobación» y manda por Resend un correo a quienes pueden aprobar, con los totales y la liga `{NOM_APP_URL}/aprobaciones/{id}`. La aprobación se hace en el portal, con sesión. Secretos: `NOM_APP_URL` (puesto: `https://sisla-nomina.vercel.app`); para el correo, `RESEND_API_KEY` y `NOM_CORREO_REMITENTE` (**aún sin configurar**). Sin correo (o sin nadie que pueda aprobar) **no falla**: el cálculo queda pendiente y responde `{ correo: false, aviso }`, que la pantalla muestra.
 
-## Edge Function `gestionar-usuario` (sin desplegar)
+## Edge Function `gestionar-usuario` (desplegada)
 
-`POST { accion: "crear", correo, nombre, rol, modo: "invitacion" | "temporal" }` o `{ accion: "desactivar" | "reactivar", user_id }`, con la sesión de un socio o admin (`nom_es_config`). Secretos: `NOM_APP_URL` (la invitación regresa a `/restablecer`). Hasta desplegarla, la pantalla Usuarios no puede crear ni desactivar personas.
+`POST { accion: "crear", correo, nombre, rol, modo: "invitacion" | "temporal" }` o `{ accion: "desactivar" | "reactivar", user_id }`, con la sesión de un socio o admin (`nom_es_config`) y la regla de roles. Secretos: `NOM_APP_URL` (la invitación regresa a `/restablecer`).
+
+## Pantallas de operación
+
+Inicio, Padrón (activos, histórico, vacaciones, bloque de empresa y avisos), Solicitudes (alta, baja con preaviso, cambio de salario, otras: borrador, envío, faltantes en el campo, confirmación de pago, cancelar), Bandeja y detalle (tomar, regresar con nota, subir documento → pendiente de pago, presentada ante el IMSS **con acuse**, cerrar —la baja **con carta firmada**—), Aprobaciones (SISLA **sube el cálculo** como borrador y lo **manda a aprobación**; el cliente aprueba o pide cambios) y Calendario (SISLA agrega periodos) **leen y escriben la base**. Los archivos van al bucket privado `nomina` y se descargan con signed URL de 60 s. El **modo demostración** (datos ficticios, nada se guarda) existe sólo en `npm run dev` con `VITE_MODO_DEMO="true"`.
+
+## ⚠️ Empresa de prueba (DATO DE PRUEBA)
+
+En `kngbofxkcmuobhdsghrj` existe **«EMPRESA DE PRUEBA, S.A. DE C.V.»** (RFC ficticio `EPR000101AA0`), cargada con un script local (no es migración) para revisar el portal: un registro patronal ficticio, nóminas «Quincenal Prueba» y «Semanal Prueba», 10 «Empleado Prueba 01…10» con RFC/CURP/NSS inventados y vacaciones, calendario de enero de 2027 y 3 solicitudes (preaviso de baja, otra recibida y cambio de salario en cálculo). **Se desactiva (`activa = false`) al cargar clientes reales**; nada se borra.
 
 ## Pendientes (no se construyen en esta etapa)
 
@@ -179,8 +188,8 @@ El proyecto **no expone tablas automáticamente**: cada migración da sus `GRANT
 - Alertas de movimientos no soportados.
 - Los dos cálculos (finiquito y nómina) con su nota de advertencia, y las fórmulas de la calculadora.
 - Extracción automática de datos de la constancia de situación fiscal y de la tarjeta patronal.
-- Conectar a Supabase las pantallas de operación (hoy muestran datos de ejemplo). Las de configuración (Empresa, Usuarios, Cambios por Aprobar, Parámetros, campana) ya leen y escriben la base.
 - Campos definitivos del cambio de salario (marcados `TODO(Nóminas)`).
 - Verificar los montos de salario mínimo cargados en `20261217120500_nom_parametros_iniciales.sql`: 2026 y 2027 (este último, anunciado por la CONASAMI el 7-dic-2026; confirmar contra la resolución publicada en el DOF antes de usar en producción). Capturar los días inhábiles.
-- Desplegar las Edge Functions (`enviar-aprobacion`, `gestionar-usuario`) y configurar el inicio de sesión con Microsoft.
+- Configurar Resend (`RESEND_API_KEY`, `NOM_CORREO_REMITENTE`) y el inicio de sesión con Microsoft.
+- Activar «Leaked password protection» en Supabase Auth (aviso de seguridad WARN).
 - Avisos de rendimiento (nivel INFO) del proyecto: llaves foráneas sin índice e índices aún sin uso; revisarlos cuando haya datos reales.

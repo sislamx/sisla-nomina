@@ -41,8 +41,8 @@ export const ACCION_ETIQUETA: Record<Accion, string> = {
   tomar: "Tomar",
   pedir_informacion: "Pedir Información",
   subir_documento: "Subir Documento del Cálculo",
-  presentar_imss: "Marcar Presentada ante el IMSS",
-  cerrar: "Cerrar con Acuse",
+  presentar_imss: "Presentada ante el IMSS (Subir Acuse)",
+  cerrar: "Cerrar",
 };
 
 /** Acciones disponibles para una solicitud según quién la ve. */

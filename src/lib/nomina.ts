@@ -136,6 +136,8 @@ export interface Calculo {
   comentario_cliente: string | null;
   /** Primera vez que se mandó a aprobación (antes, el cliente no lo ve). */
   enviado_at: string | null;
+  /** Archivo del cálculo en el bucket «nomina»: {empresa}/calculos/… */
+  archivo_path?: string | null;
 }
 
 export interface FechaCalendario {

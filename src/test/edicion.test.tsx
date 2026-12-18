@@ -86,7 +86,7 @@ describe("reglas de edición (espejo de la base)", () => {
   });
 
   it("ruta de documento dentro de la carpeta de la empresa y sin caracteres raros", () => {
-    expect(rutaDocumento("emp", "Constancia Situación (2026).pdf", "abc")).toBe("emp/documentos/abc-Constancia_Situacion_2026_.pdf");
+    expect(rutaDocumento("emp", "Constancia Situación (2026).pdf", "abc" as ReturnType<typeof crypto.randomUUID>)).toBe("emp/documentos/abc-Constancia_Situacion_2026_.pdf");
   });
 
   it("admin configura igual que el socio; el nominista no", () => {

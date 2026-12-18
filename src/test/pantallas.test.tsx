@@ -4,6 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: {} } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ session: null, loading: false, user: null, signOut: vi.fn() }) }));
+vi.mock("@/hooks/useDatos", async () => {
+  const { datosDemo } = await vi.importActual<typeof import("@/hooks/useDatos")>("@/hooks/useDatos");
+  return { useDatos: () => datosDemo("e0000000-0000-4000-8000-000000000001") };
+});
 vi.mock("@/hooks/usePermisos", () => ({
   usePermisos: () => ({ perfil: null, global: false, sisla: false, socio: false, opera: false, solicita: true, aprueba: false, asignadas: new Set() }),
 }));

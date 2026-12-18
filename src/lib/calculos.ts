@@ -40,3 +40,23 @@ export function porPeriodo(calculos: Calculo[]): PeriodoCalculo[] {
       return da < db ? 1 : da > db ? -1 : 0;
     });
 }
+
+/** Totales que se capturan; «Personas» y «Neto a Pagar» son obligatorios. */
+export const OBLIGATORIOS_CALCULO = ["empleados", "neto"];
+
+/** Ruta del archivo en el bucket privado «nomina»: {empresa}/calculos/{uuid}-{nombre}. */
+export function rutaCalculo(empresaId: string, nombre: string, uuid = crypto.randomUUID()) {
+  const limpio = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_").slice(-80);
+  return `${empresaId}/calculos/${uuid}-${limpio}`;
+}
+
+/** Lo que falta para subir el cálculo (vacío = listo). */
+export function faltaCalculo(c: { nomina: string; desde: string; hasta: string; archivo: File | null; totales: Record<string, string> }) {
+  const f: string[] = [];
+  if (!c.nomina) f.push("la nómina");
+  if (!c.desde || !c.hasta) f.push("el periodo");
+  else if (c.hasta < c.desde) f.push("un periodo válido");
+  if (!c.archivo) f.push("el archivo");
+  for (const k of OBLIGATORIOS_CALCULO) if (!(Number(c.totales[k]) > 0)) f.push(TOTALES_ETIQUETA.find(([x]) => x === k)![1].toLowerCase());
+  return f;
+}

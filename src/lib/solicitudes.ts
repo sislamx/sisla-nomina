@@ -54,7 +54,7 @@ export async function subirArchivoSolicitud(
   ejemplo: boolean,
   carpeta: "solicitudes" | "imss" = "solicitudes",
 ): Promise<string | null> {
-  const limpio = archivo.name.normalize("NFD").replace(/[^\w.-]+/g, "_").slice(-80);
+  const limpio = archivo.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_").slice(-80);
   const ruta = `${empresaId}/${carpeta}/${crypto.randomUUID()}-${limpio}`;
   if (ejemplo || MODO_DEMO) return ruta;
   const { error } = await supabase.storage.from("nomina").upload(ruta, archivo, { upsert: false });

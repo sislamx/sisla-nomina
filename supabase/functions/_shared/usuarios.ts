@@ -37,3 +37,15 @@ export function contrasenaTemporal(aleatorio: (n: number) => Uint8Array = (n) =>
 
 /** Bloqueo en Auth: ~100 años al desactivar; "none" al reactivar. Nunca se borra la cuenta. */
 export const duracionBloqueo = (accion: "desactivar" | "reactivar") => (accion === "desactivar" ? "876000h" : "none");
+
+/**
+ * Regla de roles (espejo de private.nom_puede_gestionar_como; la base la vuelve a exigir): el socio maneja a
+ * todos; el admin sólo crea y maneja noministas y clientes, y no asigna los roles socio ni admin.
+ * actual: rol que hoy tiene la persona (null al crearla). nuevo: rol que se le asigna (null si no cambia).
+ */
+export function puedeGestionar(actor: Rol | null | undefined, actual: Rol | null, nuevo: Rol | null) {
+  if (actor === "socio") return true;
+  if (actor !== "admin") return false;
+  const operativo = (r: Rol | null) => r === null || r === "nominista" || r === "cliente";
+  return operativo(actual) && operativo(nuevo);
+}

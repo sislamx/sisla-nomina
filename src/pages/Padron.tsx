@@ -14,7 +14,6 @@ import { useDatos } from "@/hooks/useDatos";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { usePermisos } from "@/hooks/usePermisos";
 import { registrarAcceso } from "@/lib/accesos";
-import { AVISOS_EJEMPLO } from "@/lib/ejemplo";
 import { exportarPadron } from "@/lib/excel";
 import { buscar } from "@/lib/resumen";
 import { descargar } from "@/lib/storage";
@@ -69,7 +68,7 @@ export default function Padron() {
         )}
       </PageHeader>
       {datos.ejemplo && <AvisoEjemplo />}
-      <Avisos avisos={AVISOS_EJEMPLO} />
+      <Avisos avisos={datos.avisos} />
       <BloqueEmpresa empresa={empresa} registros={datos.registros} vigencias={datos.vigencias} documentos={datos.documentos} hoy={hoy} ejemplo={datos.ejemplo} />
 
       <Tabs value={pestana} onValueChange={(v) => setPestana(v as typeof pestana)}>
@@ -135,7 +134,7 @@ export default function Padron() {
                 {!activos.length && (
                   <TableRow>
                     <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                      {q ? "Nadie coincide con la búsqueda." : "Sin personas activas."}
+                      {datos.cargando ? "Cargando…" : q ? "Nadie coincide con la búsqueda." : "Sin personas activas."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -196,6 +195,7 @@ export default function Padron() {
           opera={opera}
           puedeRegistrar={solicita}
           ejemplo={datos.ejemplo}
+          nombres={datos.nombres}
           onClose={() => setVacacionesDe(null)}
         />
       )}
