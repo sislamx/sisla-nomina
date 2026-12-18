@@ -21,6 +21,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { usePerfil } from "@/hooks/usePerfil";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CircleUser, KeyRound } from "lucide-react";
 import { TemaToggle } from "@/components/TemaToggle";
 import { SelectorRolDemo } from "@/components/SelectorRolDemo";
 import { Campana } from "@/components/Campana";
@@ -190,6 +192,34 @@ export function AppLayout() {
               </Button>
             )}
             <TemaToggle />
+            {/* Menú del usuario: Mi Cuenta y Cerrar Sesión. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" aria-label="Menú del usuario">
+                  <CircleUser className="h-5 w-5" />
+                  <span className="ml-1.5 hidden max-w-40 truncate sm:inline">{perfil?.nombre.split(" ")[0] ?? "Mi Cuenta"}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {perfil && (
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="truncate text-sm font-medium">{perfil.nombre}</div>
+                    <div className="truncate text-xs text-muted-foreground">{perfil.correo}</div>
+                  </DropdownMenuLabel>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link to="/mi-cuenta">
+                    <KeyRound className="mr-2 h-4 w-4" />
+                    Mi Cuenta
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void signOut()}>
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Cerrar Sesión
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <div className="min-w-0 flex-1 space-y-6 p-6">

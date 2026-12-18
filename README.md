@@ -115,6 +115,10 @@ Los **avisos** (banners) los editan socio y admin, sin propuesta.
 - **Seguridad de roles** (migración `20261219120000_nom_roles`): sólo un **socio** crea, cambia de rol, desactiva o reactiva a un socio o a un admin, y sólo un socio asigna esos roles. El **admin** crea y maneja sólo noministas y clientes. La regla vive en la base (trigger `nom_perfiles_jerarquia`), en la Edge Function y en la pantalla (que sólo ofrece lo permitido). La Edge Function escribe perfiles sólo con `public.nom_gestionar_perfil` (sólo service role), que recibe quién actúa y la base vuelve a revisar.
 - Vista **`nom_control_cuentas`** (socio y admin): cuentas de Auth sin perfil, perfiles cuyo correo no coincide con Auth y correos repetidos. **Debe salir vacía**; la pantalla la muestra arriba.
 
+## Mi Cuenta
+
+Menú del usuario (arriba a la derecha) › **Mi Cuenta**: datos de la cuenta y cambio de contraseña con la sesión iniciada (contraseña actual, nueva y confirmación; mínimo 8 caracteres; la actual se comprueba antes de cambiarla). Al crear una cuenta con **contraseña temporal**, `gestionar-usuario` la marca (`user_metadata.debe_cambiar_contrasena`) y el portal **pide cambiarla antes de dejar usarlo**; la marca se quita al fijar la nueva (aquí o con «Olvidé mi contraseña»). Es una regla de la app para el primer acceso; la protección de los datos sigue siendo la RLS.
+
 ## Parámetros y días inhábiles
 
 Socio y admin agregan **una fila nueva por vigencia** (jornada máxima, salario mínimo); una fila existente **nunca se reescribe** (no hay permiso de `UPDATE` y un trigger lo impide). Los días inhábiles se agregan o se quitan (`activo = false`); su fecha no cambia.

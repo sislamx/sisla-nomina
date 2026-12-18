@@ -57,7 +57,7 @@ servir(async (req) => {
       userId = data.user.id;
     } else {
       temporal = contrasenaTemporal();
-      const { data, error } = await sa.auth.admin.createUser({ email: p.correo, password: temporal, email_confirm: true, user_metadata: { nombre: p.nombre } });
+      const { data, error } = await sa.auth.admin.createUser({ email: p.correo, password: temporal, email_confirm: true, user_metadata: { nombre: p.nombre, debe_cambiar_contrasena: true } });
       if (error || !data.user) throw new ErrorUsuario(409, "No se pudo crear la cuenta (¿ya existe en Auth?).");
       userId = data.user.id;
     }
